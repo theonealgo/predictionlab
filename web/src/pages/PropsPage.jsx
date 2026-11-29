@@ -182,24 +182,28 @@ export default function PropsPage() {
     ...sections.flatMap((section) => (section.items || []).map((row) => row.prop_type)),
     ...(results?.items || []).map((row) => row.prop_type),
   ].filter(Boolean))].sort();
+  // Board counts (top Model table) ignore Prop type — same as pre-d81ec28.
+  // Filtering Assists into this wipe wiped real Win/Loss whenever that market
+  // was still mostly Pending.
+  const boardFiltered = useMemo(
+    () => filterPropResults(results?.items, { model, side: resultSide }),
+    [results, model, resultSide],
+  );
+  // Individual cards + prop-type table honor the Prop type dropdown.
   const filtered = useMemo(
-    () => filterPropResults(results?.items, {
-      model,
-      side: resultSide,
+    () => filterPropResults(boardFiltered, {
       market: resultPropType === 'all' ? 'all' : resultPropType,
     }),
-    [results, model, resultSide, resultPropType],
+    [boardFiltered, resultPropType],
   );
-  // Prop-type dropdown options from the full payload (not the active filter).
   const resultPropTypes = useMemo(
     () => [...new Set((results?.items || []).map((row) => row.prop_type).filter(Boolean))].sort(),
     [results],
   );
   const typeSummaries = useMemo(() => {
     if (model === '_saved') {
-      // Saved picks = graded rows with no model_id — summarize by prop type.
       const byType = new Map();
-      filtered.forEach((row) => {
+      boardFiltered.forEach((row) => {
         const key = row.prop_type || 'unknown';
         const cur = byType.get(key) || {
           league: row.league, model_id: '_saved', model_name: 'Saved picks', prop_type: key,
@@ -215,10 +219,43 @@ export default function PropsPage() {
       });
       return [...byType.values()].sort((a, b) => a.prop_type.localeCompare(b.prop_type));
     }
-    return modelPropCounts(filtered);
-  }, [filtered, model]);
-  const visibleTypeSummaries = typeSummaries;
-  const modelSummaries = modelCounts(filtered, results?.models);
+    return modelPropCounts(boardFiltered);
+  }, [boardFiltered, model]);
+  const visibleTypeSummaries = useMemo(
+    () => (resultPropType === 'all'
+      ? typeSummaries
+      : typeSummaries.filter((item) => item.prop_type === resultPropType)),
+    [typeSummaries, resultPropType],
+  );
+  // Prefer API model W-L when present — matches the graded ledger even if a
+  // client-side recount races an incomplete items payload.
+  const modelSummaries = useMemo(() => {
+    const counted = modelCounts(boardFiltered, results?.models);
+    return counted.map((item) => {
+      const api = (results?.models || []).find((row) => row.id === item.id);
+      if (api && !(item.wins || item.losses) && (api.wins || api.losses || api.pushes)) {
+        return {
+          ...item,
+          wins: api.wins || 0,
+          losses: api.losses || 0,
+          pushes: api.pushes || 0,
+          decided: api.decided || ((api.wins || 0) + (api.losses || 0)),
+          win_rate: api.win_rate,
+          captured: (api.decided || 0) + (api.pushes || 0) || item.captured,
+          reason: api.reason || item.reason,
+        };
+      }
+      return item;
+    });
+  }, [boardFiltered, results]);
+
+  useEffect(() => {
+    if (!results) return undefined;
+    // #region agent log
+    fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H3',location:'PropsPage.jsx:summaries-effect',message:'board vs market filter counts',data:{model,resultPropType,resultSide,boardN:boardFiltered.length,filteredN:filtered.length,apiModels:(results?.models||[]).map(m=>({id:m.id,wins:m.wins,losses:m.losses,decided:m.decided})),modelSummaries:modelSummaries.map(m=>({id:m.id,wins:m.wins,losses:m.losses,captured:m.captured})),typeRows:visibleTypeSummaries.slice(0,8).map(t=>({model:t.model_name,prop:t.prop_type,wins:t.wins,pending:t.pending,decided:t.decided}))},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    return undefined;
+  }, [results, model, resultPropType, resultSide, boardFiltered.length, filtered.length, modelSummaries, visibleTypeSummaries]);
   const firstModelDate = (results?.models || [])
     .filter(item => (model === 'all' ? !item.id.startsWith('pl_') : item.id === model))
     .map(item => item.first_recorded_date).filter(Boolean).sort()[0];
@@ -435,11 +472,11 @@ export default function PropsPage() {
             <p className="pp-hub-muted">A push means the final stat exactly matched the line. Win rate is wins divided by wins plus losses; pushes are excluded.</p>
             <h3>Model performance by prop type</h3>
             <div className="pp-hub-table" role="region" aria-label="Results by model and prop type" tabIndex={0}><table>
-              <thead><tr><th>Model</th><th>Prop type</th><th>Wins</th><th>Losses</th><th>Pushes</th><th>Pending</th><th>Decided</th><th>Win rate</th></tr></thead>
-              <tbody>{visibleTypeSummaries.length === 0 && <tr><td colSpan={8}>No model-specific records match these filters. Saved selections are listed below.</td></tr>}
+              <thead><tr><th>Model</th>{resultPropType === 'all' && <th>Prop type</th>}<th>Wins</th><th>Losses</th><th>Pushes</th><th>Pending</th><th>Decided</th><th>Win rate</th></tr></thead>
+              <tbody>{visibleTypeSummaries.length === 0 && <tr><td colSpan={resultPropType === 'all' ? 8 : 7}>No model-specific records match these filters. Saved selections are listed below.</td></tr>}
                 {visibleTypeSummaries.map((item) =>
                 <tr key={`${item.league}-${item.model_id}-${item.prop_type}`}><th scope="row">{item.model_name}</th>
-                  <td>{!league && `${item.league} · `}{labelOf(item.prop_type)}</td>
+                  {resultPropType === 'all' && <td>{!league && `${item.league} · `}{labelOf(item.prop_type)}</td>}
                   <td>{item.wins}</td>
                   <td>{item.losses}</td><td>{item.pushes}</td><td>{item.pending}</td><td>{item.decided}</td>
                   <td className={item.win_rate == null ? '' : 'pp-hub-percentage'}>{item.win_rate == null ? 'N/A' : `${item.win_rate.toFixed(1)}%`}</td></tr>)}</tbody>

@@ -495,13 +495,22 @@ def read_results(db_path, league=None, day=None, window="night"):
     from prop_forecast_store import read as read_model_forecasts, first_recorded_dates
     recorded_dates = first_recorded_dates(db_path, league)
     original_forecasts = {}
+    _DECIDED = {"Win", "Loss", "Push"}
+
+    def _forecast_rank(row):
+        # Prefer a settled grade over a later Pending re-capture of the same key.
+        decided = 1 if row.get("result") in _DECIDED else 0
+        return (decided, row.get("captured_at") or "")
+
     for row in sorted(read_model_forecasts(db_path, first_day, league, end_day=day),
-                      key=lambda item: item.get("captured_at") or ""):
+                      key=_forecast_rank):
         if row["league"] not in starts or row["pick_date"] < starts[row["league"]]:
             continue
         key = (row["league"], row["event_id"], row["player_id"], row["prop_type"],
                row["model_id"], row.get("line_type"))
-        original_forecasts.setdefault(key, row)
+        prev = original_forecasts.get(key)
+        if prev is None or _forecast_rank(row) >= _forecast_rank(prev):
+            original_forecasts[key] = row
     rows.extend(original_forecasts.values())
     try:
         from prop_actuals import read_actuals
