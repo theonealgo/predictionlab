@@ -14,12 +14,17 @@ export function matchesPropSide(row, side = 'all') {
 
 export function filterPropResults(items, { model = 'all', market = 'all', search = '', lineType = 'all', game = '', side = 'all' } = {}) {
   const query = search.trim().toLowerCase();
-  return (items || []).filter(row => (model === 'all' || row.model_id === model)
-    && (market === 'all' || row.prop_type === market)
-    && (lineType === 'all' || row.line_type === lineType)
-    && matchesPropSide(row, side)
-    && (!game || row.game_id === game || String(row.event_id) === game || `${row.league}_${row.event_id}` === game)
-    && (!query || String(row.player_name || '').toLowerCase().includes(query)));
+  return (items || []).filter((row) => {
+    // "_saved" is the hub aggregate for graded picks with no model_id — not a real model_id on rows.
+    const modelOk = model === 'all'
+      || (model === '_saved' ? !row.model_id : row.model_id === model);
+    return modelOk
+      && (market === 'all' || row.prop_type === market)
+      && (lineType === 'all' || row.line_type === lineType)
+      && matchesPropSide(row, side)
+      && (!game || row.game_id === game || String(row.event_id) === game || `${row.league}_${row.event_id}` === game)
+      && (!query || String(row.player_name || '').toLowerCase().includes(query));
+  });
 }
 
 export function modelPropCounts(rows) {

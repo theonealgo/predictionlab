@@ -136,13 +136,14 @@ export default function PropsPage() {
       setResults(data);
       setItemsReady(true);
       setResultsError('');
-      // Prefer the server's graded night (result_date). dates[] includes future
-      // forecast nights (all Pending) — using dates[0] wiped real Win/Loss.
+      // Newest recorded night on/before today. Prefer dates[] (newest first) so a
+      // stale result_date cannot strand Results on an empty night; skip future
+      // forecast-only dates (all Pending).
       if (!resultsQuery.day) {
         const today = todayET();
-        const graded = data?.result_date && data.result_date <= today ? data.result_date : null;
         const past = (data?.dates || []).find((stamp) => stamp && stamp <= today);
-        const newest = graded || past || data?.result_date;
+        const graded = data?.result_date && data.result_date <= today ? data.result_date : null;
+        const newest = past || graded || data?.result_date;
         if (newest) setDay(newest);
       }
     }).catch(() => { if (alive) setResultsError('Could not load recorded results. Please retry.'); });
@@ -165,19 +166,42 @@ export default function PropsPage() {
     ...sections.flatMap((section) => (section.items || []).map((row) => row.prop_type)),
     ...(results?.items || []).map((row) => row.prop_type),
   ].filter(Boolean))].sort();
-  const filtered = useMemo(() => filterPropResults(results?.items, { model, side: resultSide }),
-  [results, model, resultSide]);
-  const typeSummaries = modelPropCounts(filtered);
+  const filtered = useMemo(
+    () => filterPropResults(results?.items, {
+      model,
+      side: resultSide,
+      market: resultPropType === 'all' ? 'all' : resultPropType,
+    }),
+    [results, model, resultSide, resultPropType],
+  );
+  // Prop-type dropdown options from the full payload (not the active filter).
   const resultPropTypes = useMemo(
-    () => [...new Set(typeSummaries.map((item) => item.prop_type).filter(Boolean))].sort(),
-    [typeSummaries],
+    () => [...new Set((results?.items || []).map((row) => row.prop_type).filter(Boolean))].sort(),
+    [results],
   );
-  const visibleTypeSummaries = useMemo(
-    () => (resultPropType === 'all'
-      ? typeSummaries
-      : typeSummaries.filter((item) => item.prop_type === resultPropType)),
-    [typeSummaries, resultPropType],
-  );
+  const typeSummaries = useMemo(() => {
+    if (model === '_saved') {
+      // Saved picks = graded rows with no model_id — summarize by prop type.
+      const byType = new Map();
+      filtered.forEach((row) => {
+        const key = row.prop_type || 'unknown';
+        const cur = byType.get(key) || {
+          league: row.league, model_id: '_saved', model_name: 'Saved picks', prop_type: key,
+          wins: 0, losses: 0, pushes: 0, pending: 0, decided: 0, win_rate: null,
+        };
+        if (row.result === 'Win' || row.selection_result === 'Win') cur.wins += 1;
+        else if (row.result === 'Loss' || row.selection_result === 'Loss') cur.losses += 1;
+        else if (row.result === 'Push' || row.selection_result === 'Push') cur.pushes += 1;
+        else cur.pending += 1;
+        cur.decided = cur.wins + cur.losses;
+        cur.win_rate = cur.decided ? (100 * cur.wins) / cur.decided : null;
+        byType.set(key, cur);
+      });
+      return [...byType.values()].sort((a, b) => a.prop_type.localeCompare(b.prop_type));
+    }
+    return modelPropCounts(filtered);
+  }, [filtered, model]);
+  const visibleTypeSummaries = typeSummaries;
   const modelSummaries = modelCounts(filtered, results?.models);
   const firstModelDate = (results?.models || [])
     .filter(item => (model === 'all' ? !item.id.startsWith('pl_') : item.id === model))
@@ -199,11 +223,14 @@ export default function PropsPage() {
   function pressLoadResults() {
     if (!league) return;
     setResultsError('');
-    // Future forecast nights are all Pending — load through today unless the
-    // visitor explicitly picked a past graded day.
     const today = todayET();
-    const loadDay = day && day <= today ? day : null;
-    if (day && day > today) setDay('');
+    // Future forecast nights are all Pending — clear them so the API picks the
+    // latest graded night instead.
+    let loadDay = day || null;
+    if (loadDay && loadDay > today) {
+      loadDay = null;
+      setDay('');
+    }
     setResultsQuery({ league, day: loadDay, window: resultWindow, n: Date.now() });
   }
 
@@ -323,8 +350,19 @@ export default function PropsPage() {
               <option value="30">30 days ending this date</option><option value="season">Season through this date</option>
             </select></label>
             <label>Model<select value={model} onChange={(e) => setModel(e.target.value)}>
-              <option value="all">Saved picks</option>{(results?.models || []).filter((item) => item.decided || item.first_recorded_date).map((item) =>
+              <option value="all">All models</option>
+              {(results?.models || []).filter((item) => item.decided || item.first_recorded_date || item.id === '_saved').map((item) =>
                 <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select></label>
+            <label>Prop type<select
+              aria-label="Prop results prop type"
+              value={resultPropType}
+              onChange={(e) => setResultPropType(e.target.value)}
+            >
+              <option value="all">All prop types</option>
+              {resultPropTypes.map((type) => (
+                <option key={type} value={type}>{labelOf(type)}</option>
+              ))}
             </select></label>
             <label>Over / Under<select aria-label="Prop results prediction side" value={resultSide} onChange={e => setResultSide(e.target.value)}>
               <option value="all">Both</option><option value="OVER">Over</option><option value="UNDER">Under</option>
@@ -379,24 +417,12 @@ export default function PropsPage() {
             <p className="pp-hub-muted">Efficiency applies to game winners, not player props. Earlier PL Projection and PL Count records remain under their original names.</p>
             <p className="pp-hub-muted">A push means the final stat exactly matched the line. Win rate is wins divided by wins plus losses; pushes are excluded.</p>
             <h3>Model performance by prop type</h3>
-            <div className="pp-hub-filters">
-              <label>Prop type<select
-                aria-label="Filter model performance by prop type"
-                value={resultPropType}
-                onChange={(e) => setResultPropType(e.target.value)}
-              >
-                <option value="all">All prop types</option>
-                {resultPropTypes.map((type) => (
-                  <option key={type} value={type}>{labelOf(type)}</option>
-                ))}
-              </select></label>
-            </div>
             <div className="pp-hub-table" role="region" aria-label="Results by model and prop type" tabIndex={0}><table>
-              <thead><tr><th>Model</th>{resultPropType === 'all' && <th>Prop type</th>}<th>Wins</th><th>Losses</th><th>Pushes</th><th>Pending</th><th>Decided</th><th>Win rate</th></tr></thead>
-              <tbody>{visibleTypeSummaries.length === 0 && <tr><td colSpan={resultPropType === 'all' ? 8 : 7}>No model-specific records match these filters. Saved selections are listed below.</td></tr>}
+              <thead><tr><th>Model</th><th>Prop type</th><th>Wins</th><th>Losses</th><th>Pushes</th><th>Pending</th><th>Decided</th><th>Win rate</th></tr></thead>
+              <tbody>{visibleTypeSummaries.length === 0 && <tr><td colSpan={8}>No model-specific records match these filters. Saved selections are listed below.</td></tr>}
                 {visibleTypeSummaries.map((item) =>
                 <tr key={`${item.league}-${item.model_id}-${item.prop_type}`}><th scope="row">{item.model_name}</th>
-                  {resultPropType === 'all' && <td>{!league && `${item.league} · `}{labelOf(item.prop_type)}</td>}
+                  <td>{!league && `${item.league} · `}{labelOf(item.prop_type)}</td>
                   <td>{item.wins}</td>
                   <td>{item.losses}</td><td>{item.pushes}</td><td>{item.pending}</td><td>{item.decided}</td>
                   <td className={item.win_rate == null ? '' : 'pp-hub-percentage'}>{item.win_rate == null ? 'N/A' : `${item.win_rate.toFixed(1)}%`}</td></tr>)}</tbody>
@@ -406,7 +432,9 @@ export default function PropsPage() {
               <p className="pp-hub-muted">Loading individual recorded props in the background…</p>
             )}
             {itemsReady && !filtered.length && <p className="pl-empty">{model !== 'all'
-              ? `No separate ${results.models.find(item => item.id === model)?.name || 'model'} predictions were recorded for this date and these filters. Select All models to view any older unassigned records.`
+              ? (model === '_saved'
+                ? 'No graded saved picks match this date and these filters. Choose All models or clear Prop type / Over-Under.'
+                : `No separate ${results.models.find(item => item.id === model)?.name || 'model'} predictions were recorded for this date and these filters. Select All models to view any older unassigned records.`)
               : 'No recorded props match this date and these filters.'}</p>}
             {filtered.slice(0, visibleResults).map((row) => <article className="pp-hub-card" key={`${row.league}-${row.id}`}>
               <h4>{row.player_name} · {labelOf(row.prop_type)}</h4>
