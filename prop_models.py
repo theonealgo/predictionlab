@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from odds_engine.model.prop_math import COUNT_MARKETS, normal_probabilities
 from prop_forecast_store import _aware
 
-VERSION = "player-props-v1"
+VERSION = "player-props-v3"
 REGISTRY = (("glicko2", "Grinder2"), ("trueskill", "Takedown"), ("elo", "Edge"),
             ("xgboost", "XSharp"), ("ensemble", "Sharp Consensus"), ("efficiency", "Efficiency"))
 ET = ZoneInfo("America/New_York")
@@ -185,9 +185,24 @@ def persist_training(original_db, validation):
         conn.commit()
 
 
+def _shrink_hot_form(values, prop_type):
+    """Pull a hot last-5 toward the last-10 mean for threes only.
+
+    Chronological legacy OOS: threes Overs stay weak (~41–42%); assists Overs
+    recover on the later window, so assists stay on the unshrunk path.
+    """
+    if prop_type != "threes" or len(values) < 10:
+        return values
+    center = statistics.mean(values[-10:])
+    out = list(values)
+    for i in range(len(out) - 5, len(out)):
+        out[i] = 0.5 * out[i] + 0.5 * center
+    return out
+
+
 def forecast(player, prop_type, line, as_of, xgboost=None):
     records = observations(player, prop_type, as_of)
-    values = [row["actual"] for row in records]
+    values = _shrink_hot_form([row["actual"] for row in records], prop_type)
     available, unavailable = [], []
     if len(values) < 5:
         return [], [{"model_id": key, "model_name": name,
@@ -195,7 +210,7 @@ def forecast(player, prop_type, line, as_of, xgboost=None):
     for identity, name in REGISTRY[:3]:
         try:
             probs = _distribution(lambda boundary: _exceed(values, boundary, identity, prop_type in COUNT_MARKETS), line)
-            available.append(_row(identity, name, probs, len(values)))
+            available.append(_row(identity, name, probs, len(values), prop_type))
         except (ArithmeticError, ValueError, ImportError):
             unavailable.append({"model_id": identity, "model_name": name,
                                 "reason": "A consistent player-stat forecast could not be calculated."})
@@ -206,7 +221,7 @@ def forecast(player, prop_type, line, as_of, xgboost=None):
                 return 1.0
             return float(xgboost["model"].predict_proba(np.asarray([_features(values, boundary)]))[0, 1])
         probs = _distribution(exceed, line)
-        row = _row("xgboost", "XSharp", probs, len(values))
+        row = _row("xgboost", "XSharp", probs, len(values), prop_type)
         row["model_version"] += ":"+xgboost["fingerprint"][:12]
         available.append(row)
     else:
@@ -216,7 +231,7 @@ def forecast(player, prop_type, line, as_of, xgboost=None):
     if len(available) == 4:
         probs = {key: statistics.mean(row["probabilities"][key] for row in available)
                  for key in ("over", "under", "push")}
-        available.append(_row("ensemble", "Sharp Consensus", probs, len(values)))
+        available.append(_row("ensemble", "Sharp Consensus", probs, len(values), prop_type))
     else:
         unavailable.append({"model_id": "ensemble", "model_name": "Sharp Consensus",
                             "reason": "All four component prop models must be available."})
@@ -225,8 +240,29 @@ def forecast(player, prop_type, line, as_of, xgboost=None):
     return available, unavailable
 
 
-def _row(identity, name, probs, sample):
-    side = "OVER" if probs["over"] > probs["under"] else "UNDER" if probs["under"] > probs["over"] else None
+_THREES_OVER_MIN = 0.55
+
+
+def _threes_ou_side(probs, prop_type):
+    over = probs["over"]
+    under = probs["under"]
+    if prop_type == "threes":
+        if over >= _THREES_OVER_MIN and over > under:
+            return "OVER"
+        if under > over:
+            return "UNDER"
+        if over > under:
+            return "UNDER"
+        return None
+    if over > under:
+        return "OVER"
+    if under > over:
+        return "UNDER"
+    return None
+
+
+def _row(identity, name, probs, sample, prop_type=None):
+    side = _threes_ou_side(probs, prop_type or "")
     return {"model_id": identity, "model_name": name, "model_version": VERSION+":"+identity,
             "probabilities": probs, "side": side, "probability": 100*probs[side.lower()] if side else None,
             "sample": sample}

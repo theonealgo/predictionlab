@@ -37572,6 +37572,12 @@ def get_upcoming_predictions__ncaaf(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -37589,7 +37595,7 @@ def get_upcoming_predictions__ncaaf(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -37783,7 +37789,7 @@ def get_upcoming_predictions__ncaaf(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -37814,7 +37820,7 @@ def get_upcoming_predictions__ncaaf(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -39444,6 +39450,12 @@ def get_upcoming_predictions__mlb(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -39461,7 +39473,7 @@ def get_upcoming_predictions__mlb(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -39662,7 +39674,7 @@ def get_upcoming_predictions__mlb(sport, days=365, _force_rebuild=False):
                     if elo_prob is None:
                         home_rating = get_elo(game.get('home_team_id', ''))
                         away_rating = get_elo(game.get('away_team_id', ''))
-                        elo_prob = expected_score(home_rating, away_rating)
+                        elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -39693,7 +39705,7 @@ def get_upcoming_predictions__mlb(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -41320,6 +41332,12 @@ def get_upcoming_predictions__nhl(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -41337,7 +41355,7 @@ def get_upcoming_predictions__nhl(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -41531,7 +41549,7 @@ def get_upcoming_predictions__nhl(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -41562,7 +41580,7 @@ def get_upcoming_predictions__nhl(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -43202,6 +43220,12 @@ def get_upcoming_predictions__nba(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -43233,7 +43257,7 @@ def get_upcoming_predictions__nba(sport, days=365, _force_rebuild=False):
                     continue
                 _hr = get_elo(_hg['home_team_id'])
                 _ar = get_elo(_hg['away_team_id'])
-                _exp_h = expected_score(_hr, _ar)
+                _exp_h = expected_score(_hr + _elo_home_adv, _ar)
                 _act_h = 1 if _hg['home_score'] > _hg['away_score'] else 0
                 elo_ratings[_hg['home_team_id']] = _hr + k_factor * (_act_h - _exp_h)
                 elo_ratings[_hg['away_team_id']] = _ar + k_factor * ((1 - _act_h) - (1 - _exp_h))
@@ -43245,7 +43269,7 @@ def get_upcoming_predictions__nba(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -43445,7 +43469,7 @@ def get_upcoming_predictions__nba(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -43476,7 +43500,7 @@ def get_upcoming_predictions__nba(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -45134,6 +45158,12 @@ def get_upcoming_predictions__ncaab(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -45151,7 +45181,7 @@ def get_upcoming_predictions__ncaab(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -45345,7 +45375,7 @@ def get_upcoming_predictions__ncaab(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -45376,7 +45406,7 @@ def get_upcoming_predictions__ncaab(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -45417,7 +45447,7 @@ def get_upcoming_predictions__ncaab(sport, days=365, _force_rebuild=False):
                 if (_fp_elo is not None and abs(_fp_elo - 0.5) < 1e-9 and game.get('home_score') is None
                         and game.get('home_team_id') in elo_ratings and game.get('away_team_id') in elo_ratings):
                     # A 0.5 saved before Edge had any finals is a placeholder, not a pick.
-                    elo_prob = expected_score(get_elo(game['home_team_id']), get_elo(game['away_team_id']))
+                    elo_prob = expected_score(get_elo(game['home_team_id']) + _elo_home_adv, get_elo(game['away_team_id']))
                     try:
                         _uc = get_db_connection()
                         _uc.execute(
@@ -47045,6 +47075,12 @@ def get_upcoming_predictions__ncaaw(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -47062,7 +47098,7 @@ def get_upcoming_predictions__ncaaw(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -47256,7 +47292,7 @@ def get_upcoming_predictions__ncaaw(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -47287,7 +47323,7 @@ def get_upcoming_predictions__ncaaw(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -47328,7 +47364,7 @@ def get_upcoming_predictions__ncaaw(sport, days=365, _force_rebuild=False):
                 if (_fp_elo is not None and abs(_fp_elo - 0.5) < 1e-9 and game.get('home_score') is None
                         and game.get('home_team_id') in elo_ratings and game.get('away_team_id') in elo_ratings):
                     # A 0.5 saved before Edge had any finals is a placeholder, not a pick.
-                    elo_prob = expected_score(get_elo(game['home_team_id']), get_elo(game['away_team_id']))
+                    elo_prob = expected_score(get_elo(game['home_team_id']) + _elo_home_adv, get_elo(game['away_team_id']))
                     try:
                         _uc = get_db_connection()
                         _uc.execute(
@@ -48928,6 +48964,12 @@ def get_upcoming_predictions__wnba(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -48945,7 +48987,7 @@ def get_upcoming_predictions__wnba(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -49142,7 +49184,7 @@ def get_upcoming_predictions__wnba(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -49173,7 +49215,7 @@ def get_upcoming_predictions__wnba(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 # WNBA: the in-page Elo only sees a few days of finals, so every
                 # team sat at 1500 and 0.5 was saved. Use the same Elo walked over
                 # every WNBA final before this game's date (no look-ahead).
@@ -50810,6 +50852,12 @@ def get_upcoming_predictions__cfl(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -50827,7 +50875,7 @@ def get_upcoming_predictions__cfl(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -51021,7 +51069,7 @@ def get_upcoming_predictions__cfl(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -51052,7 +51100,7 @@ def get_upcoming_predictions__cfl(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -52676,6 +52724,12 @@ def get_upcoming_predictions__soccer(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -52693,7 +52747,7 @@ def get_upcoming_predictions__soccer(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -52887,7 +52941,7 @@ def get_upcoming_predictions__soccer(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -52918,7 +52972,7 @@ def get_upcoming_predictions__soccer(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -54542,6 +54596,12 @@ def get_upcoming_predictions__tennis(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -54559,7 +54619,7 @@ def get_upcoming_predictions__tennis(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -54753,7 +54813,7 @@ def get_upcoming_predictions__tennis(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -54784,7 +54844,7 @@ def get_upcoming_predictions__tennis(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -56408,6 +56468,12 @@ def get_upcoming_predictions__ufc(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -56425,7 +56491,7 @@ def get_upcoming_predictions__ufc(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -56619,7 +56685,7 @@ def get_upcoming_predictions__ufc(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -56650,7 +56716,7 @@ def get_upcoming_predictions__ufc(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -58274,6 +58340,12 @@ def get_upcoming_predictions__golf(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -58291,7 +58363,7 @@ def get_upcoming_predictions__golf(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -58485,7 +58557,7 @@ def get_upcoming_predictions__golf(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -58516,7 +58588,7 @@ def get_upcoming_predictions__golf(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -60148,6 +60220,12 @@ def get_upcoming_predictions(sport, days=365, _force_rebuild=False):
     home_away_stats = {}  # Track home/away performance
     K_FACTORS = {'NHL': 22, 'NFL': 35, 'NBA': 18, 'MLB': 14, 'NCAAF': 30, 'NCAAB': 25}
     k_factor = K_FACTORS.get(sport, 20)
+    # NHL-only Elo home advantage (validated OOS). Other sports stay 0.
+    try:
+        from sports.elo_home_adv import elo_home_adv as _elo_home_adv_fn
+        _elo_home_adv = float(_elo_home_adv_fn(sport))
+    except Exception:
+        _elo_home_adv = 30.0 if sport == 'NHL' else 0.0
     
     def get_elo(team):
         return elo_ratings.get(team, 1500)
@@ -60165,7 +60243,7 @@ def get_upcoming_predictions(sport, days=365, _force_rebuild=False):
         home_rating = get_elo(game['home_team_id'])
         away_rating = get_elo(game['away_team_id'])
         
-        expected_home = expected_score(home_rating, away_rating)
+        expected_home = expected_score(home_rating + _elo_home_adv, away_rating)
         actual_home = 1 if game['home_score'] > game['away_score'] else 0
         
         elo_ratings[game['home_team_id']] = home_rating + k_factor * (actual_home - expected_home)
@@ -60359,7 +60437,7 @@ def get_upcoming_predictions(sport, days=365, _force_rebuild=False):
                 else:
                     home_rating = get_elo(game.get('home_team_id', ''))
                     away_rating = get_elo(game.get('away_team_id', ''))
-                    elo_prob = expected_score(home_rating, away_rating)
+                    elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 _xgb_raw = v2_pred.get('xgboost_prob')
                 xgb_prob = _xgb_raw if _xgb_raw is not None else v2_pred['home_prob']
 
@@ -60390,7 +60468,7 @@ def get_upcoming_predictions(sport, days=365, _force_rebuild=False):
                 # Fallback to basic Elo for sports without v2
                 home_rating = get_elo(game['home_team_id'])
                 away_rating = get_elo(game['away_team_id'])
-                elo_prob = expected_score(home_rating, away_rating)
+                elo_prob = expected_score(home_rating + _elo_home_adv, away_rating)
                 
                 # Basic enhancements for non-v2 sports
                 goalie_boost = 0.0
@@ -61354,6 +61432,7 @@ def calculate_nfl_weekly_performance():
                 try:
                     _hr = get_elo(home_team_full)
                     _ar = get_elo(away_team_full)
+                    # NFL HA is 0; get_elo/expected_score only exist when Elo was trained above.
                     elo_prob = expected_score(_hr, _ar) if _hr and _ar else 0.5
                 except Exception:
                     elo_prob = 0.5
@@ -92526,7 +92605,8 @@ def ai_picks_today_page():
 @app.route('/predictions')
 @app.route('/value-bets')
 def seo_query_redirects():
-    return redirect('/ai-sports-predictions-today', code=302)
+    # Old SEO paths — send visitors to the analytics projections board (not a betting URL).
+    return redirect('/ai-sports-projections-today', code=302)
 
 
 @app.route('/what-are-ai-sports-betting-picks')
@@ -99030,6 +99110,54 @@ def _soccer_saved_picks_request() -> bool:
         return not (request.args.get('week') or '').strip()
     except Exception:
         return False
+
+
+def _soccer_picks_offslate_fast(raw_slug: str, league_name: str | None = None) -> str:
+    """Unknown / retired league (e.g. fifa.world): never rebuild the 3MB slate."""
+    import html as _html_mod
+    label = (league_name or '').strip()
+    if not label:
+        try:
+            from soccer_ui_fixup import _soccer_label_from_slug
+            label = _soccer_label_from_slug(raw_slug) or ''
+        except Exception:
+            label = ''
+    if not label:
+        label = (raw_slug or 'This league').replace('.', ' ').replace('-', ' ').strip() or 'This league'
+    safe = _html_mod.escape(label)
+    banner = (
+        '<div class="soccer-offseason" id="soccer-offseason">'
+        f'<p><strong>{safe}</strong> is in the off-season. '
+        'No results to load for this league right now.</p>'
+        '</div>'
+        '<style>#soccer-offseason{max-width:1100px;margin:12px auto 20px;padding:16px 18px;'
+        'border:1px solid #dbe4ee;border-radius:10px;background:#f8fafc;color:#0f172a}'
+        '#soccer-offseason p{margin:0;font-size:1rem;line-height:1.5}</style>'
+    )
+    disk_html, _disk_age = _read_soccer_picks_disk()
+    html = disk_html or ''
+    if html:
+        m_ctrl = re.search(
+            r'<section\b[^>]*\bid="league-controls"[\s\S]*?</section>',
+            html,
+            flags=re.I,
+        )
+        m_foot = re.search(
+            r'<footer\b[^>]*class="[^"]*site-directory-footer',
+            html,
+            flags=re.I,
+        )
+        if m_ctrl and m_foot and m_ctrl.end() < m_foot.start():
+            html = html[: m_ctrl.end()] + '\n' + banner + '\n' + html[m_foot.start() :]
+        else:
+            html = banner
+    else:
+        html = (
+            '<!doctype html><html><head><meta charset="utf-8">'
+            '<title>Soccer Predictions</title></head><body>'
+            f'{banner}</body></html>'
+        )
+    return _apply_soccer_picks_chrome(html)
 
 
 def _soccer_league_game_dates(league_name, *, scored_only=False):
@@ -106291,6 +106419,13 @@ def sport_predictions__soccer(sport, filter_date=None):
             # One league, not the whole 300-card slate: the all-leagues page is
             # ~2.7 MB and its render is the soccer memory peak.
             return redirect(f'/soccer-picks?region=all&league={_soccer_default_league_slug()}')
+        _soc_lg_name = _soccer_league_from_slug(_soc_q_league) if _soc_q_league else None
+        # Off-slate / unknown ESPN codes (checker hits ?league=fifa.world): never
+        # rebuild the all-leagues page — that was ~11s on a cold test copy.
+        if _soc_q_league and (
+            _soc_lg_name is None or _soc_lg_name not in SOCCER_LEAGUE_ORDER
+        ):
+            return _soccer_picks_offslate_fast(_soc_q_league, _soc_lg_name)
         _soc_week_jump = _soccer_redirect_if_current_league_week_empty('picks')
         if _soc_week_jump is not None:
             return _soc_week_jump
@@ -131888,6 +132023,12 @@ try:
     _ladder_picks.init_app(app)
 except Exception as _ladder_e:
     logger.warning(f"ladder picks not installed: {_ladder_e}")
+
+try:
+    import dogs_tracker as _dogs_tracker
+    _dogs_tracker.init_app(app)
+except Exception as _dogs_e:
+    logger.warning(f"dogs tracker not installed: {_dogs_e}")
 
 try:
     import app_api as _app_api

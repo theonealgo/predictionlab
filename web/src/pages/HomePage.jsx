@@ -144,17 +144,9 @@ export default function HomePage() {
             );
           }
           const preview = feed.preview;
-          // Keep the reserved card height — collapsing to null shifts .pl-body.
+          // No blank "No X card" placeholders on the main page — skip sports with nothing to show.
           if (!preview) {
-            return (
-              <section
-                className="pl-home-sport is-empty-slot"
-                key={sport.slug}
-                data-home-sport={sport.key}
-              >
-                <p className="pl-empty">No {sportLabel(sport)} card to show right now.</p>
-              </section>
-            );
+            return null;
           }
           const name = sportLabel(sport);
           const href = publicPath(sport.slug);

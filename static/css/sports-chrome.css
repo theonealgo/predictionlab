@@ -266,8 +266,11 @@ article.game-card {
   height: var(--pl-logo) !important;
   min-width: var(--pl-logo);
   min-height: var(--pl-logo);
+  max-width: var(--pl-logo);
+  max-height: var(--pl-logo);
   object-fit: contain;
   flex-shrink: 0;
+  border-radius: 4px !important; /* rectangle — never 50% oval on mobile */
 }
 
 /* ── Performance / statistics / tally cards ─────────────── */

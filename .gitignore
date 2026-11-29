@@ -6,6 +6,8 @@
 *.db-wal
 *.db-shm
 data/ladder.lock
+data/dogs.db
+data/dogs.db-*
 
 # ── Secrets & environment variables ───────────────────────────────────────────
 .env

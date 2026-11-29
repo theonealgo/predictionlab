@@ -21,7 +21,8 @@
 .pp-hub-table th,.pp-hub-table td{padding:9px 7px;border-bottom:1px solid #e5e7eb;text-align:left;white-space:nowrap}
 .pp-hub-table thead th{background:#f9fafb;color:#374151}
 .pp-hub-main .pl-empty,.pp-hub-results .pl-empty{font-size:13px;padding:14px 0}
-.pp-hub-results{min-height:400px}
+/* Do not reserve 400px — empty Results stretched .pl-body into a white tower. */
+.pp-hub-results{min-height:0}
 .pp-hub-probability{display:inline-block;min-width:64px;border:1px solid #bae6fd;border-radius:999px;padding:7px 10px;text-align:center;color:#0369a1;background:#fff;font-size:14px}
 .pp-hub-percentage{color:#0369a1;font-weight:700}
 .pp-hub-forecast{display:flex;align-items:center;justify-content:space-between;gap:12px}

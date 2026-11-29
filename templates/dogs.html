@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block title %}Dogs — Underdog Predictions & Tracker | predictionlab.io{% endblock %}
+{% block head_meta %}
+<meta name="description" content="Dogs Predictions: every sport where PredictionLab models picked an underdog. Results track underdog moneyline, underdog spread, and totals with win/loss, profit, and ROI.">
+<link rel="canonical" href="https://predictionlab.io/dogs">
+{% endblock %}
+{% block extra_styles %}
+<style>
+.dg-wrap{max-width:1100px;margin:0 auto;padding:14px 14px 40px;color:#0f172a}
+.dg-wrap h1{font-size:1.8rem;text-align:center;margin:4px 0 6px}
+.dg-lead{text-align:center;color:#475569;font-size:.95em;max-width:760px;margin:0 auto 18px}
+.dg-tabs{display:flex;gap:8px 28px;margin:0 0 18px;border-bottom:1px solid #e2e8f0;justify-content:center}
+.dg-tabs a{padding:12px 0;border-bottom:2px solid transparent;color:#64748b;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
+.dg-tabs a.is-active{color:#0f172a;border-bottom-color:#0f172a}
+.dg-card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:16px;margin-bottom:14px}
+.dg-card h2{font-size:1.05rem;margin:0 0 10px}
+.dg-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.dg-kpi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;text-align:center}
+.dg-kpi .k{font-size:.72rem;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+.dg-kpi .v{font-size:1.15rem;font-weight:700;margin-top:4px}
+.dg-pos{color:#15803d}.dg-neg{color:#b91c1c}
+.dg-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:8px;align-items:end}
+.dg-filters label{display:block;font-size:.72rem;color:#64748b;text-transform:uppercase;margin-bottom:4px}
+.dg-filters select,.dg-filters input{width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+.dg-btn{padding:9px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}
+.dg-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.dg-table th,.dg-table td{padding:8px 6px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+.dg-table th{font-size:.72rem;color:#64748b;text-transform:uppercase;letter-spacing:.03em}
+.dg-res{font-weight:700}.dg-res.win{color:#15803d}.dg-res.loss{color:#b91c1c}
+.dg-res.push{color:#a16207}.dg-res.pending{color:#1d4ed8}
+.dg-scroll{overflow-x:auto}
+.dg-muted{color:#64748b;font-size:.85rem}
+.dg-note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:.9rem;color:#78350f}
+.dg-day{margin:0 0 22px}
+.dg-day-title{font-size:1.25rem;font-weight:800;margin:0 0 12px}
+.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.dg-game{display:block;border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:14px;text-decoration:none;color:inherit}
+.dg-game:hover{border-color:#94a3b8}
+.dg-game-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b}
+.dg-teams{font-size:1.05rem;font-weight:800;margin-bottom:10px;line-height:1.35}
+.dg-pick{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f1f5f9;font-size:.88rem}
+.dg-pick-main{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.dg-market{color:#64748b;font-size:.72rem;font-weight:700;text-transform:uppercase}
+.dg-model{color:#475569;font-size:.78rem}
+.dg-label{font-weight:700}
+.dg-price{font-variant-numeric:tabular-nums;color:#1d4ed8;font-weight:700}
+@media(max-width:800px){
+  .dg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dg-filters{grid-template-columns:1fr 1fr}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="dg-wrap">
+  <h1>Dogs</h1>
+  <p class="dg-lead">
+    {% if tab == 'predictions' %}
+    Open underdog predictions across every sport — the same idea as All Sports Predictions, limited to games where a model picked the underdog (moneyline or plus-number spread).
+    {% else %}
+    Graded underdog moneyline and underdog spread selections from every model, plus totals tracked separately. Profit uses a flat {{ unit }} unit and the odds saved with the pick — never invented later.
+    {% endif %}
+  </p>
+
+  <nav class="dg-tabs" aria-label="Dogs views">
+    <a class="{% if tab == 'predictions' %}is-active{% endif %}" href="/dogs?tab=predictions{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market and filters.market != 'total' %}&market={{ filters.market }}{% endif %}">Predictions</a>
+    <a class="{% if tab == 'results' %}is-active{% endif %}" href="/dogs?tab=results{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market %}&market={{ filters.market }}{% endif %}{% if filters.start %}&start={{ filters.start }}{% endif %}{% if filters.end %}&end={{ filters.end }}{% endif %}">Results</a>
+  </nav>
+
+  {% if tab == 'predictions' %}
+  <div class="dg-note">
+    Showing <strong>{{ prediction_games }}</strong> game(s) · <strong>{{ prediction_count }}</strong> underdog model pick(s) for the next {{ 7 }} days. Totals are not underdogs — they stay on the Results tab.
+  </div>
+
+  <section class="dg-card">
+    <form class="dg-filters" method="get" action="/dogs">
+      <input type="hidden" name="tab" value="predictions">
+      <div>
+        <label for="sport">Sport</label>
+        <select id="sport" name="sport">
+          <option value="">All sports</option>
+          {% for s in sports %}
+          <option value="{{ s }}" {% if filters.sport == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="model">Model</label>
+        <select id="model" name="model">
+          <option value="">All models</option>
+          {% for m in models %}
+          <option value="{{ m.model_id }}" {% if filters.model == m.model_id %}selected{% endif %}>{{ m.model_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="market">Market</label>
+        <select id="market" name="market">
+          <option value="" {% if not filters.market %}selected{% endif %}>All underdog markets</option>
+          <option value="moneyline" {% if filters.market == 'moneyline' %}selected{% endif %}>Underdog moneyline</option>
+          <option value="spread" {% if filters.market == 'spread' %}selected{% endif %}>Underdog spread</option>
+        </select>
+      </div>
+      <div></div>
+      <div></div>
+      <div><button class="dg-btn" type="submit">Apply</button></div>
+    </form>
+  </section>
+
+  {% if not prediction_days %}
+  <p class="dg-muted">No open underdog predictions right now. New ones appear as locked cards post with a plus-money or plus-spread side.</p>
+  {% endif %}
+  {% for day, games in prediction_days %}
+  <section class="dg-day">
+    <h2 class="dg-day-title">{{ day }}</h2>
+    <div class="dg-grid">
+      {% for g in games %}
+      <a class="dg-game" href="{{ g.href }}">
+        <header class="dg-game-head"><span>{{ g.sport }}</span><span>{{ g.date }}</span></header>
+        <div class="dg-teams">{{ g.event }}</div>
+        {% for p in g.picks %}
+        <div class="dg-pick">
+          <div class="dg-pick-main">
+            <span class="dg-market">{{ p.market }}</span>
+            <span class="dg-model">{{ p.model }}</span>
+            <span class="dg-label">{{ p.label }}</span>
+          </div>
+          <span class="dg-price">{{ p.odds }}</span>
+        </div>
+        {% endfor %}
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  {% else %}
+  <div class="dg-note">
+    Moneyline and spread rows are underdogs only (positive moneyline, or plus-number spread). Totals are listed in their own market filter. Missing book prices show as <strong>Unavailable</strong> and are left out of ROI.
+  </div>
+
+  <section class="dg-card">
+    <form class="dg-filters" method="get" action="/dogs">
+      <input type="hidden" name="tab" value="results">
+      <div>
+        <label for="sport">Sport</label>
+        <select id="sport" name="sport">
+          <option value="">All sports</option>
+          {% for s in sports %}
+          <option value="{{ s }}" {% if filters.sport == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="model">Model</label>
+        <select id="model" name="model">
+          <option value="">All models</option>
+          {% for m in models %}
+          <option value="{{ m.model_id }}" {% if filters.model == m.model_id %}selected{% endif %}>{{ m.model_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="market">Market</label>
+        <select id="market" name="market">
+          {% for key, label in markets.items() %}
+          <option value="{{ key }}" {% if filters.market == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="start">From</label>
+        <input id="start" type="date" name="start" value="{{ filters.start }}">
+      </div>
+      <div>
+        <label for="end">To</label>
+        <input id="end" type="date" name="end" value="{{ filters.end }}">
+      </div>
+      <div><button class="dg-btn" type="submit">Apply</button></div>
+    </form>
+  </section>
+
+  <section class="dg-card">
+    <h2>Overall (filtered)</h2>
+    <div class="dg-kpis">
+      <div class="dg-kpi"><div class="k">Record</div><div class="v">{{ overall.record }}</div></div>
+      <div class="dg-kpi"><div class="k">Win %</div><div class="v">{{ overall.win_pct }}</div></div>
+      <div class="dg-kpi"><div class="k">Profit / loss</div><div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{{ overall.profit }}</div></div>
+      <div class="dg-kpi"><div class="k">ROI</div><div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{{ overall.roi }}</div></div>
+      <div class="dg-kpi"><div class="k">Pending</div><div class="v">{{ overall.pending }}</div></div>
+    </div>
+    {% if overall.unpriced %}
+    <p class="dg-muted" style="margin-top:8px;">{{ overall.unpriced }} settled pick(s) had no saved odds and are excluded from ROI.</p>
+    {% endif %}
+  </section>
+
+  <section class="dg-card">
+    <h2>By model</h2>
+    <div class="dg-scroll">
+      <table class="dg-table">
+        <thead><tr><th>Model</th><th>Picks</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th></tr></thead>
+        <tbody>
+        {% for m in by_model %}
+          <tr>
+            <td>{{ m.model_name }}</td>
+            <td>{{ m.n }}</td>
+            <td>{{ m.record }}</td>
+            <td>{{ m.win_pct }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.profit }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.roi }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="dg-muted">No selections in this range.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dg-card">
+    <h2>By market</h2>
+    <div class="dg-scroll">
+      <table class="dg-table">
+        <thead><tr><th>Market</th><th>Picks</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th></tr></thead>
+        <tbody>
+        {% for m in by_market %}
+          <tr>
+            <td>{{ m.label }}</td>
+            <td>{{ m.n }}</td>
+            <td>{{ m.record }}</td>
+            <td>{{ m.win_pct }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.profit }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.roi }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dg-card">
+    <h2>Selections</h2>
+    <div class="dg-scroll">
+      <table class="dg-table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Model</th><th>Sport</th><th>Matchup</th><th>Market</th>
+            <th>Selection</th><th>Odds</th><th>Result</th><th>P/L</th><th>Running</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td>{{ r.game_date }}</td>
+            <td>{{ r.model_name }}</td>
+            <td>{{ r.sport }}</td>
+            <td>{{ r.matchup }}{% if r.score %}<div class="dg-muted">{{ r.score }}</div>{% endif %}</td>
+            <td>{{ r.market_label }}</td>
+            <td>{{ r.selection }}</td>
+            <td>{{ r.odds }}</td>
+            <td class="dg-res {{ r.result }}">{{ r.result_label }}</td>
+            <td class="{% if r.profit_cents and r.profit_cents > 0 %}dg-pos{% elif r.profit_cents and r.profit_cents < 0 %}dg-neg{% endif %}">{{ r.profit }}</td>
+            <td>{{ r.running }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="10" class="dg-muted">No dog or total selections found for these filters.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="dg-muted" style="margin-top:10px;">Synced {{ sync.inserted or 0 }} new / {{ sync.settled or 0 }} settled{% if sync.error %} · sync note: {{ sync.error }}{% endif %}.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

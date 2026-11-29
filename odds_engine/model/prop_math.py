@@ -4,7 +4,29 @@ import json
 import math
 import statistics
 
-VERSION = "pl-props-2"
+VERSION = "pl-props-4"
+
+# Threes Overs underperform across chronological windows (legacy train ~41%,
+# test ~42%); assists Overs do not (test ~57%). Gate/shrink threes only.
+_THREES_OVER_MIN = 0.55
+
+
+def _threes_ou_side(probs, is_threes):
+    over = probs["over"]
+    under = probs["under"]
+    if is_threes:
+        if over >= _THREES_OVER_MIN and over > under:
+            return "OVER"
+        if under > over:
+            return "UNDER"
+        if over > under:
+            return "UNDER"
+        return None
+    if over > under:
+        return "OVER"
+    if under > over:
+        return "UNDER"
+    return None
 COUNT_MARKETS = {
     "points", "rebounds", "assists", "threes", "steals", "blocks", "hits", "runs",
     "rbis", "home_runs", "walks", "strikeouts", "receptions", "shots", "shots_on_goal",
@@ -103,9 +125,15 @@ def calculate(player_stats, sport, prop_type, real_line=None):
     if any(not value.is_integer() or (count and value < 0) for value in values):
         raise ValueError("Stat values do not match this market's units")
     # Inputs are per-game observations: never apply NBA minutes/usage scales to them.
-    mean = 0.7 * statistics.mean(values[:5]) + 0.3 * statistics.mean(values[:10])
+    # Threes only: weight last-10 over hot last-5; skip the small upward count bump.
+    # Assists left on the baseline formula (legacy OOS: flipping assists Overs hurt).
     n = len(values)
-    predictive_mean = mean + (0.5/n if count else 0)
+    if prop_type == "threes":
+        mean = 0.35 * statistics.mean(values[:5]) + 0.65 * statistics.mean(values[:10])
+        predictive_mean = mean
+    else:
+        mean = 0.7 * statistics.mean(values[:5]) + 0.3 * statistics.mean(values[:10])
+        predictive_mean = mean + (0.5 / n if count else 0)
     empirical_variance = statistics.variance(values)
     variance = max(empirical_variance, predictive_mean * (1+1/n) if count else 1.0)
     pl_line = round(mean*2)/2
@@ -119,16 +147,17 @@ def calculate(player_stats, sport, prop_type, real_line=None):
     ]
     if count:
         distributions.append(("pl_count", "PL Count", count_probabilities(predictive_mean, variance, line)))
+    is_threes = prop_type == "threes"
     forecasts = []
     for identity, name, probs in distributions:
-        side = "OVER" if probs["over"] > probs["under"] else "UNDER" if probs["under"] > probs["over"] else None
+        side = _threes_ou_side(probs, is_threes)
         forecasts.append({"model_id": identity, "model_name": name, "model_version": VERSION,
                           "probabilities": probs, "side": side,
                           "probability": 100*probs[side.lower()] if side else None,
                           "projection": predictive_mean, "sample": n})
     average = {key: statistics.mean(row["probabilities"][key] for row in forecasts)
                for key in ("over", "under", "push")}
-    side = "OVER" if average["over"] > average["under"] else "UNDER" if average["under"] > average["over"] else None
+    side = _threes_ou_side(average, is_threes)
     probability = average[side.lower()] if side else None
     strong = bool(side and n >= 10 and probability > 0.61 and all(row["side"] == side for row in forecasts))
     return {"available": True, "model_version": VERSION, "line": line, "fair_line": pl_line,

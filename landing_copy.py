@@ -1,8 +1,8 @@
-"""Homepage-only footer wording (Google Ads: a prediction site, not a gambling site).
+"""Homepage + ad-landing copy (Google Ads: analytics site, not a gambling site).
 
-The shared footer is used by every page and the site chrome checks its exact
-wording, so the homepage words are swapped on the finished homepage response
-only. Every other path passes through untouched.
+The shared footer/header is used by every page and site chrome checks its exact
+wording, so gambling-adjacent words are swapped only on finished landing
+responses. Every other path passes through untouched.
 """
 
 from __future__ import annotations
@@ -17,6 +17,27 @@ _ALIAS_PAGES = {
     "/all-sports-projections": "/all-sports-picks",
     "/ladder": "/ladder-picks",
 }
+# Paths where LandingCopyMiddleware rewrites words (alias + underlying).
+_LANDING_PATHS = frozenset({
+    "/",
+    "/ai-sports-projections-today",
+    "/ai-sports-predictions-today",
+    "/ai-sports-betting-picks-today",
+    "/how-our-models-work",
+    "/what-are-ai-sports-betting-picks",
+    "/our-model-vs-market",
+    "/our-model-vs-sportsbooks",
+    "/all-sports-projections",
+    "/all-sports-picks",
+})
+# Homepage must not link to gambling-adjacent path names (Google Ads review).
+_HOME_HREF_SWAPS = (
+    ('href="/ai-sports-betting-picks-today"', 'href="/ai-sports-projections-today"'),
+    ('href="/ai-sports-predictions-today"', 'href="/ai-sports-projections-today"'),
+    ('href="/what-are-ai-sports-betting-picks"', 'href="/how-our-models-work"'),
+    ('href="/our-model-vs-sportsbooks"', 'href="/our-model-vs-market"'),
+    ('href="https://reddit.com/r/sportsbetting"', 'href="https://x.com/predictionlab_io"'),
+)
 _ALIAS_RE = re.compile(rf"^/({_SLUGS})-projections(?=$|/|-)")
 _HOME_HREF_RE = re.compile(rf'href="/({_SLUGS})-picks(?=["/?#-])')
 
@@ -32,6 +53,8 @@ def landing_links(html: str) -> str:
     html = _HOME_HREF_RE.sub(r'href="/\1-projections', html)
     for new, old in _ALIAS_PAGES.items():
         html = html.replace(f'href="{old}"', f'href="{new}"')
+    for old, new in _HOME_HREF_SWAPS:
+        html = html.replace(old, new)
     return html
 
 
@@ -45,8 +68,11 @@ _FOOTER_WORDS = [
     (">Model vs Sportsbooks<", ">Model vs Market Consensus<"),
     (">Player Props<", ">Player Performance<"),
     (">Free Picks<", ">Basic Analytics<"),
+    (">Free Predictions<", ">Basic Analytics<"),
     (">Premium Edge — $4.99/wk<", ">Pro Intelligence — $4.99/wk<"),
     (">What Are AI Picks<", ">How Our Models Work<"),
+    (">What Are AI Predictions<", ">How Our Models Work<"),
+    (">AI Predictions Today<", ">AI Projections Today<"),
     ("21+ (18+ where required). Not an online gambling operator. We do not provide gambling services "
      "or take bets. Outbound book links go only to licensed operators in the relevant location. "
      '<a href="/responsible-gaming">Responsible Gaming</a> · <a href="tel:18005224700">1-800-GAMBLER</a>',
@@ -55,6 +81,36 @@ _FOOTER_WORDS = [
      "links to bookmakers. All simulations, win probabilities, and statistical projections are "
      "published for educational, informational, and research purposes."),
 ] + [(f">{s} AI Picks<", f">{s} Projections<") for s in _SPORTS]
+
+# Landing body / chrome / meta phrasing Google Ads flagged as gambling-promoting.
+_HOME_BODY_WORDS = [
+    ("AI-powered sports predictions across 13 sports",
+     "AI sports analytics and statistical modeling across 13 sports"),
+    ("AI sports predictions and forecasts",
+     "AI sports analytics and statistical forecasts"),
+    ("public prediction record", "public forecast record"),
+    ("Free daily win-probability forecasts",
+     "Free daily win-probability projections"),
+    ("value bets", "statistical edges"),
+    ("Value bets", "Statistical edges"),
+    ("sports betting", "sports analytics"),
+    ("Sports betting", "Sports analytics"),
+    ("betting tips", "model insights"),
+    ("Betting tips", "Model insights"),
+    ("Live Predictions,", "Live Projections,"),
+    ("See All Predictions", "See All Projections"),
+    ("AI Picks Today", "AI Projections Today"),
+    ("AI Predictions Today", "AI Projections Today"),
+    ("What Are AI Picks", "How Our Models Work"),
+    ("What are AI predictions", "How our models work"),
+    ("What Are AI Predictions", "How Our Models Work"),
+    ("Model vs Sportsbooks", "Model vs Market Consensus"),
+    ("Picks & Predictions", "Projections & Forecasts"),
+    ("Free Predictions", "Basic Analytics"),
+    ("Today's AI sports predictions", "Today's AI sports projections"),
+    ("How Prediction Lab models compare with sportsbook prices.",
+     "How Prediction Lab models compare with market-implied probabilities."),
+]
 
 
 def landing_footer_words(html: str) -> str:
@@ -70,15 +126,25 @@ def landing_footer_words(html: str) -> str:
     return html[:start] + footer + html[end:]
 
 
+def _sanitize_landing_html(text: str, query_string: str = "") -> str:
+    text = landing_links(landing_footer_words(text))
+    for old, new in _HOME_BODY_WORDS:
+        text = text.replace(old, new)
+    if "wide=1" in (query_string or ""):
+        text = landing_wide(text)
+    return text
+
+
 class ProjectionsAliasMiddleware:
-    """Serve the new -projections addresses as the existing -picks pages."""
+    """Serve the new -projections / analytics addresses as the existing pages."""
 
     def __init__(self, app):
         self.app = app
 
     def __call__(self, environ, start_response):
         path = environ.get("PATH_INFO") or ""
-        if "projections" not in path:
+        # Alias exact marketing URLs even when they lack the word "projections".
+        if path not in _ALIAS_PAGES and "projections" not in path:
             return self.app(environ, start_response)
         new = alias_path(path)
         if new == path:
@@ -119,7 +185,8 @@ class LandingCopyMiddleware:
         self.app = app
 
     def __call__(self, environ, start_response):
-        if environ.get("PATH_INFO") != "/" or environ.get("REQUEST_METHOD") not in ("GET", "HEAD"):
+        path = environ.get("PATH_INFO") or ""
+        if path not in _LANDING_PATHS or environ.get("REQUEST_METHOD") not in ("GET", "HEAD"):
             return self.app(environ, start_response)
         captured = {}
 
@@ -139,9 +206,7 @@ class LandingCopyMiddleware:
         if captured.get("status", "").startswith("200") and "html" in ctype and not encoded and body:
             try:
                 text = body.decode("utf-8")
-                text = landing_links(landing_footer_words(text))
-                if "wide=1" in (environ.get("QUERY_STRING") or ""):
-                    text = landing_wide(text)
+                text = _sanitize_landing_html(text, environ.get("QUERY_STRING") or "")
                 body = text.encode("utf-8")
                 headers = [(k, v) for k, v in headers if k.lower() != "content-length"]
                 headers.append(("Content-Length", str(len(body))))

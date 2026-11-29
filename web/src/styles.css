@@ -1369,8 +1369,8 @@ button {
 }
 
 .pl-home-sport.is-empty-slot {
-  background: #f8fafc;
-  border: 1px solid #e5e7eb;
+  /* Empty sports never render on the main page (HomePage returns null). */
+  display: none !important;
 }
 
 .pl-home-sport-title {
@@ -1443,7 +1443,21 @@ button {
 }
 
 .pl-home-preview-team img {
+  width: 28px;
+  height: 28px;
+  max-width: 28px;
+  max-height: 28px;
+  border-radius: 4px; /* rectangle — not a circle/oval */
   object-fit: contain;
+  display: block;
+}
+
+.pl-home-preview-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  display: block;
 }
 
 .pl-home-preview-name {
@@ -1931,7 +1945,13 @@ button {
    row when the center column is short → white tower above the footer. */
 .pl-body.is-props-body {
   align-items: start;
-  padding-bottom: 32px;
+  padding-bottom: 24px;
+  min-height: 0;
+}
+
+.pl-body.is-props-body .pl-stage {
+  align-items: start;
+  min-height: 0;
 }
 
 .pl-body.is-props-body > .pl-left.is-props-nav {
@@ -1946,6 +1966,12 @@ button {
 
 .pl-body.is-props-body > .pl-left.is-props-nav .pl-sport-nav {
   min-height: 0 !important;
+}
+
+.pl-body.is-props-body .pp-hub-results,
+.pl-body.is-props-body .pl-right-stack,
+.pl-body.is-props-body .pl-center.pp-hub-main {
+  min-height: 0;
 }
 
 .pl-props-resting {
@@ -2111,8 +2137,14 @@ button {
   pointer-events: none;
 }
 
-/* Phones: the sports become one row that slides sideways, so the games sit near the top. The grouped
-   list is left to the header menu. The live strip lines up with the page edge. */
+/* Desktop: Sports menu button / veil are mobile-only. */
+.pl-sports-menu-btn,
+.pl-sports-menu-veil {
+  display: none;
+}
+
+/* Phones: Sports dropdown (Kalshi-style) opens the full left column; Featured chips stay a
+   compact horizontal row of rectangles (not tall ovals). */
 @media (max-width: 760px) {
   .pl-live {
     padding: 14px 16px 4px;
@@ -2124,48 +2156,143 @@ button {
     gap: 8px;
     padding: 8px 16px 64px;
   }
-  /* Desktop CLS rails must not leave a blank tower under the sport chips. */
-  .pl-left {
-    min-height: 0;
+  /* Beat .pl-body.is-home-body .pl-left { min-height: 560px } — that rule stretched chips into ovals. */
+  .pl-left,
+  .pl-body.is-home-body .pl-left {
+    position: relative;
+    min-height: 0 !important;
     max-height: none;
     overflow: visible;
     padding: 0;
     margin: 0;
   }
-  /* One chip row height while Featured loads — avoids .pl-body jump on phones. */
-  .pl-sport-nav {
-    min-height: 36px;
+  .pl-sport-nav,
+  .pl-body.is-home-body .pl-sport-nav {
+    min-height: 0 !important;
   }
   .pl-home-stack {
-    min-height: 1320px;
+    min-height: 0;
   }
-  .pl-left-title,
-  .pl-left .pl-nav-divider,
-  .pl-left .pl-nav {
+  .pl-home-sport.is-empty-slot {
+    display: none !important;
+  }
+  .pl-sports-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    color: #0f172a;
+    font: inherit;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .pl-sports-menu-btn .pl-nav-chevron {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform .15s ease;
+  }
+  .pl-left.is-sports-open .pl-sports-menu-btn .pl-nav-chevron {
+    transform: rotate(225deg);
+  }
+  .pl-sports-menu-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    border: 0;
+    background: rgba(15, 23, 42, 0.28);
+  }
+  .pl-sports-panel {
+    display: block;
+  }
+  /* Closed: Featured chips only (horizontal rectangles). Open: full left column panel. */
+  .pl-left:not(.is-sports-open) .pl-left-title,
+  .pl-left:not(.is-sports-open) .pl-nav-divider,
+  .pl-left:not(.is-sports-open) .pl-nav {
     display: none;
   }
-  .pl-sport-nav {
+  .pl-left:not(.is-sports-open) .pl-sport-nav {
     display: flex;
+    align-items: center;
     gap: 6px;
     overflow-x: auto;
     padding: 0 0 2px;
     scrollbar-width: none;
   }
-  .pl-sport-nav::-webkit-scrollbar {
+  .pl-left:not(.is-sports-open) .pl-sport-nav::-webkit-scrollbar {
     display: none;
   }
-  /* Compact pills — not tall 22px/52px circles from the desktop rail styles. */
-  .pl-sport-nav .pl-sport-link {
+  .pl-left:not(.is-sports-open) .pl-sport-nav .pl-sport-link {
     flex: none;
+    align-self: center;
     flex-direction: row;
     align-items: center;
     gap: 6px;
-    padding: 5px 10px;
+    padding: 8px 12px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 10px; /* rectangle like desktop — not 999px ovals */
     font-size: 13px;
     line-height: 1.2;
     min-height: 0;
+    height: auto;
+  }
+  .pl-left.is-sports-open .pl-sports-panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 45;
+    max-height: min(70vh, 560px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+  }
+  .pl-left.is-sports-open .pl-sport-nav {
+    display: block;
+    min-height: 0;
+  }
+  .pl-left.is-sports-open .pl-sport-nav .pl-sport-link {
+    border: 0;
+    border-radius: 10px;
+    font-size: 16px;
+    padding: 12px 10px;
+  }
+  .pl-left.is-sports-open .pl-left-title,
+  .pl-left.is-sports-open .pl-nav-divider,
+  .pl-left.is-sports-open .pl-nav {
+    display: block;
+  }
+  .pl-left.is-sports-open .pl-nav {
+    display: flex;
+    flex-direction: column;
+  }
+  /* Team logos stay small rectangles on phones (never huge ovals). */
+  .pl-home-preview-team img,
+  .pl-team-pill img {
+    width: 28px !important;
+    height: 28px !important;
+    max-width: 28px !important;
+    max-height: 28px !important;
+    border-radius: 4px !important;
+    object-fit: contain !important;
+  }
+  .pl-team-pill img {
+    width: 22px !important;
+    height: 22px !important;
+    max-width: 22px !important;
+    max-height: 22px !important;
   }
   .pl-sport-nav .pl-sport-link.is-active {
     border-color: var(--blue);

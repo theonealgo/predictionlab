@@ -1,0 +1,26 @@
+# Isolation lock — HARD READ-ONLY outside the named miss (owner 2026-11-28)
+
+**Current open miss (owner):** Props Results — (1) sport dropdown before load,
+(2) white space above footer, (3) mobile sports logos rectangles not ovals;
+date picker must not jump to future Pending nights. Local only until owner
+says push. Do not remove/delay/move the Google tag.
+
+## Hard read-only (do not edit, even "while here")
+
+- Sport picks / results / chart HTML and sport-named model math
+- Paywall / account page / login / Stripe / auth routes
+- Google tag
+
+## Allowed files for this miss
+
+- `web/src/pages/PropsPage.jsx`, `web/src/pages/SportsProps.css`
+- `web/src/styles.css`, `static/css/sports-chrome.css`
+- `static/web/**` after SPA rebuild
+- `web_api.py` props-results debug only
+- Debug log under `.cursor/debug-42a59c.log`
+
+## Forbidden during this miss
+
+- Settling props on the visitor request
+- Paywall / auth / Stripe
+- Push unless the owner says push

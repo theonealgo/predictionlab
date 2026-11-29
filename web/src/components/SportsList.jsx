@@ -31,6 +31,7 @@ export default function SportsList({ activeSlug }) {
   const [leagueCounts, setLeagueCounts] = useState({});
   const [tomorrowCounts, setTomorrowCounts] = useState({});
   const [tennisEvents, setTennisEvents] = useState([]);
+  const [sportsMenuOpen, setSportsMenuOpen] = useState(false);
 
   useEffect(() => {
     getJson('/api/web/sports')
@@ -78,7 +79,26 @@ export default function SportsList({ activeSlug }) {
   const todayTotal = shown.reduce((sum, sport) => sum + todayCount(sport), 0);
 
   return (
-    <aside className="pl-left">
+    <aside className={`pl-left${sportsMenuOpen ? ' is-sports-open' : ''}`}>
+      <button
+        type="button"
+        className="pl-sports-menu-btn"
+        aria-expanded={sportsMenuOpen}
+        aria-controls="pl-sports-panel"
+        onClick={() => setSportsMenuOpen((value) => !value)}
+      >
+        <span>Sports</span>
+        <span className="pl-nav-chevron" aria-hidden="true" />
+      </button>
+      {sportsMenuOpen && (
+        <button
+          type="button"
+          className="pl-sports-menu-veil"
+          aria-label="Close sports menu"
+          onClick={() => setSportsMenuOpen(false)}
+        />
+      )}
+      <div className="pl-sports-panel" id="pl-sports-panel">
       <nav className="pl-sport-nav">
         {sports.length === 0 && Array.from({ length: 10 }, (_, n) => (
           <span className="pl-sport-link is-placeholder" key={n} aria-hidden="true">&nbsp;</span>
@@ -94,6 +114,7 @@ export default function SportsList({ activeSlug }) {
                 key={sport.slug}
                 href={publicPath(sport.slug)}
                 className={`pl-sport-link${sport.slug === activeSlug ? ' is-active' : ''}`}
+                onClick={() => setSportsMenuOpen(false)}
               >
                 <span>{sport.name}</span>
                 <span className={`pl-sport-status${sport.status === 'Today' ? ' today' : ''}`}>
@@ -109,6 +130,7 @@ export default function SportsList({ activeSlug }) {
                     key={sport.slug}
                     href={publicPath(sport.slug)}
                     className={`pl-sport-link${sport.slug === activeSlug ? ' is-active' : ''}`}
+                    onClick={() => setSportsMenuOpen(false)}
                   >
                     <span>{sport.name}</span>
                     <span className={`pl-sport-status${sport.status === 'Today' ? ' today' : ''}`}>
@@ -123,7 +145,7 @@ export default function SportsList({ activeSlug }) {
       </nav>
       <hr className="pl-nav-divider" />
       <nav className="pl-nav">
-        <a href="/all-sports-predictions" className={`pl-nav-group-link${path === '/all-sports-predictions' || path === '/all-sports-picks' || path === '/all-sports-projections' ? ' is-active' : ''}`}>
+        <a href="/all-sports-predictions" className={`pl-nav-group-link${path === '/all-sports-predictions' || path === '/all-sports-picks' || path === '/all-sports-projections' ? ' is-active' : ''}`} onClick={() => setSportsMenuOpen(false)}>
           <span>All Sports</span>
           <Count value={todayTotal} />
         </a>
@@ -147,6 +169,7 @@ export default function SportsList({ activeSlug }) {
                 key={group.name}
                 href={publicPath(sport.slug)}
                 className={`pl-nav-group-link${holdsActive ? ' is-active' : ''}`}
+                onClick={() => setSportsMenuOpen(false)}
               >
                 <span>{group.name}</span>
                 <span className={`pl-nav-status${sport.status === 'Today' ? ' today' : ''}`}>{sport.statusText}</span>
@@ -210,7 +233,7 @@ export default function SportsList({ activeSlug }) {
                     <span className="pl-nav-status">Loading…</span>
                   )}
                   {items.map((item) => (
-                    <a key={item.href + item.label} href={item.href} className={`pl-nav-item${item.active ? ' is-active' : ''}`}>
+                    <a key={item.href + item.label} href={item.href} className={`pl-nav-item${item.active ? ' is-active' : ''}`} onClick={() => setSportsMenuOpen(false)}>
                       <span>{item.label}</span>
                       {item.status ? (
                         <span className={`pl-nav-status${item.today ? ' today' : ''}`}>{item.status}</span>
@@ -223,6 +246,7 @@ export default function SportsList({ activeSlug }) {
           );
         })}
       </nav>
+      </div>
     </aside>
   );
 }

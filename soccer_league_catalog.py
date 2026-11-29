@@ -54,8 +54,12 @@ _LEAGUES: tuple[tuple[str, str, str, tuple[str, ...], tuple[str, ...]], ...] = (
      ('swiss super league', 'super league', 'sui.1')),
 )
 
-# No legacy extra endpoints on the slim 15-league slate.
-_EXTRA_ENDPOINTS = {}
+# Recognized ESPN codes that are not on the active 15-league slate.
+# Used so ?league=fifa.world resolves to a label / off-season page without
+# joining score-sync or the picks ORDER (owner 2026-09-15: 15 domestics).
+_EXTRA_ENDPOINTS = {
+    'FIFA World Cup': 'fifa.world',
+}
 
 # Region headings for the slim picker (no Asia / Africa / Internationals buckets).
 ESPN_BROWSE_HEADINGS = (

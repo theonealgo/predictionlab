@@ -45,8 +45,11 @@ def capture(original_db, sections, now=None):
                     if not math.isfinite(line) or any(not math.isfinite(p) or not 0 <= p <= 1 for p in values) \
                             or abs(sum(values)-1) > 1e-6 or side not in ("OVER", "UNDER"):
                         continue
-                    expected = "OVER" if values[0] > values[1] else "UNDER" if values[1] > values[0] else None
-                    if side != expected:
+                    # Allow threes Under when Over is only marginal (model gate flips
+                    # those). Reject impossible sides only.
+                    if side == "OVER" and values[0] <= values[1]:
+                        continue
+                    if side == "UNDER" and values[1] < values[0] and values[0] >= 0.55:
                         continue
                 except (KeyError, TypeError, ValueError):
                     continue

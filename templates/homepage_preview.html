@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}PredictionLab — AI sports predictions and forecasts. Public record.{% endblock %}
+{% block title %}PredictionLab — AI sports analytics and statistical forecasts. Public record.{% endblock %}
 {% block head_meta %}
 {% if request.path == "/homepage-preview" %}<meta name="robots" content="noindex,nofollow">{% endif %}
-<meta name="description" content="AI-powered sports predictions across 13 sports. Six models, win probabilities, and a public prediction record. Free daily win-probability forecasts.">
+<meta name="description" content="AI sports analytics and statistical modeling across 13 sports. Six models, win probabilities, and a public forecast record. Free daily win-probability projections.">
 <link rel="canonical" href="https://predictionlab.io{{ request.path }}">
 {# Decorative canvas only — do not contend with LCP text for Slow-4G bandwidth. #}
-<meta property="og:title" content="PredictionLab — AI sports predictions and forecasts. Public record.">
-<meta property="og:description" content="AI-powered sports predictions across 13 sports. Six models, win probabilities, and a public prediction record. Free daily win-probability forecasts.">
+<meta property="og:title" content="PredictionLab — AI sports analytics and statistical forecasts. Public record.">
+<meta property="og:description" content="AI sports analytics and statistical modeling across 13 sports. Six models, win probabilities, and a public forecast record. Free daily win-probability projections.">
 <meta property="og:type" content="website">
 {% endblock %}
 
@@ -95,9 +95,9 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                 <div class="pl2-hero-rule"></div>
                 <div class="pl2-hero-grid">
                     <div>
-                        <p class="pl2-lede">Win-probability models and match forecasts across NBA, NFL, MLB, NHL, Soccer and more. Six models. Public prediction record. Projected score margins, game totals, and advanced player performance models are available in Premium.</p>
+                        <p class="pl2-lede">Win-probability models and match forecasts across NBA, NFL, MLB, NHL, Soccer and more. Six models. Public forecast record. Projected score margins, game totals, and advanced player performance models are available in Premium.</p>
                         <div class="pl2-hero-cta">
-                            <a class="pl2-btn primary" href="/ai-sports-betting-picks-today">Access Free Projections →</a>
+                            <a class="pl2-btn primary" href="/ai-sports-projections-today">Access Free Projections →</a>
                             <a class="pl2-btn" href="/performance">View Model Performance</a>
                         </div>
                         <div class="pl2-hero-note pl2-mono">Free Win-Probability Models · No credit card required</div>
@@ -140,7 +140,7 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                     <div class="pl2-sec-top">
                         <div>
                             <span class="pl2-mono">Free today · Live data</span>
-                            <h2>Live Predictions, Next Slate.</h2>
+                            <h2>Live Projections, Next Slate.</h2>
                         </div>
                     </div>
                     <span class="pl2-mono">Head-to-Head Win Probability Preview. Green highlights the model's favored outcome.</span>
@@ -173,7 +173,7 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                         {% endfor %}
                     </div>
                     <div class="pl2-board-actions">
-                        <a class="pl2-btn primary" href="/{{ active_sport_slug }}">See All Predictions →</a>
+                        <a class="pl2-btn primary" href="/{{ active_sport_slug }}">See All Projections →</a>
                     </div>
                 </div>
             </section>
@@ -216,7 +216,7 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                         <a class="pl2-sec-link" href="/tutorial">How To Use →</a>
                     </div>
                     <div class="pl2-pillars">
-                        <a class="pl2-pillar" href="/ai-sports-betting-picks-today">
+                        <a class="pl2-pillar" href="/ai-sports-projections-today">
                             <span class="pl2-pillar-num">01</span>
                             <span class="pl2-pillar-main">
                                 <b>Match Outcome Probability Engine</b>
@@ -234,7 +234,7 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                             </span>
                             <span class="pl2-pillar-plus">+</span>
                         </a>
-                        <a class="pl2-pillar" href="/our-model-vs-sportsbooks">
+                        <a class="pl2-pillar" href="/our-model-vs-market">
                             <span class="pl2-pillar-num">03</span>
                             <span class="pl2-pillar-main">
                                 <b>Market Movement Analysis</b>
@@ -346,7 +346,7 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                             <h3>Model Probability vs. Market Consensus</h3>
                             <p>PredictionLab generates its own model probabilities, allowing you to compare our numbers with the market consensus. See where our models agree with the market and where they identify a meaningful difference.</p>
                             <h3>A Complete Sports Slate</h3>
-                            <p>PredictionLab covers 13 sports, including NFL, NBA, MLB, NHL, NCAAF, NCAAB, WNBA, CFL, soccer, tennis, UFC, and golf. Our soccer coverage includes 15 major leagues and competitions, giving you predictions across a broad daily slate.</p>
+                            <p>PredictionLab covers 13 sports, including NFL, NBA, MLB, NHL, NCAAF, NCAAB, WNBA, CFL, soccer, tennis, UFC, and golf. Our soccer coverage includes 15 major leagues and competitions, giving you projections across a broad daily slate.</p>
                             <p>AI models. Independent analysis. Transparent results. Market comparisons.</p>
                             <p>PredictionLab gives you the data behind every forecast so you can draw your own conclusions.</p>
                             <a class="pl2-btn primary" href="/{{ active_sport_slug }}">Start with Free Forecasts →</a>
@@ -449,7 +449,7 @@ html[data-view="kalshi"] .pl2-kalshi-result-row em{font-style:normal;font-weight
                                 <li>Multi-model consensus signal strength</li>
                                 <li>Fully tracked historical performance</li>
                             </ul>
-                            <a class="pl2-btn" href="/ai-sports-betting-picks-today">Explore Basic Tier →</a>
+                            <a class="pl2-btn" href="/ai-sports-projections-today">Explore Basic Tier →</a>
                         </div>
                         <div class="pl2-plan premium">
                             <div class="pl2-plan-head"><h3>Pro Intelligence</h3><span class="pl2-plan-price">$4.99/wk · $19.99/mo · $149.99/yr</span></div>
