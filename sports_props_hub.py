@@ -314,10 +314,20 @@ def default_results_day(db_path, league=None):
     forecasts), then any recorded forecast night. Never fall back to calendar
     yesterday when that night has no records — that blank page is what made
     every sport look broken after named-model tracking started.
+
+    Never return a future forecast night: those are all Pending and wipe the
+    Results board (e.g. NHL defaulting to 2026-12-05).
     """
     from prop_forecast_store import latest_results_date
+    today = datetime.now(ET).date().isoformat()
     graded = _latest_graded_results_day(db_path, league)
     settled_model = latest_results_date(db_path, league)
+    # Drop any future stamp latest_results_date may return when the only
+    # forecast slate tips after today.
+    if settled_model and settled_model > today:
+        settled_model = None
+    if graded and graded > today:
+        graded = None
     # Prefer a graded legacy night over an unsettled "latest forecast" night
     # (today's Pending slate was defaulting Results to all N/A).
     candidates = [stamp for stamp in (graded, settled_model) if stamp]
@@ -345,20 +355,45 @@ def default_results_day(db_path, league=None):
                             params,
                         ).fetchone()[0]
                         if not decided:
+                            # #region agent log
+                            try:
+                                import json as _json, time as _time
+                                open('/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-42a59c.log','a').write(_json.dumps({"sessionId":"42a59c","hypothesisId":"H2","location":"sports_props_hub.py:default_results_day","message":"prefer graded over unsettled","data":{"league":league,"graded":graded,"settled_model":settled_model,"today":today},"timestamp":int(_time.time()*1000)})+'\n')
+                            except Exception:
+                                pass
+                            # #endregion
                             return graded
             except Exception:
                 pass
-        return max(candidates)
+        chosen = max(candidates)
+        # #region agent log
+        try:
+            import json as _json, time as _time
+            open('/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-42a59c.log','a').write(_json.dumps({"sessionId":"42a59c","hypothesisId":"H2","location":"sports_props_hub.py:default_results_day","message":"default day chosen","data":{"league":league,"chosen":chosen,"graded":graded,"settled_model":settled_model,"today":today},"timestamp":int(_time.time()*1000)})+'\n')
+        except Exception:
+            pass
+        # #endregion
+        return chosen
     dates = result_dates(db_path, league)
-    if not dates:
-        return yesterday()
-    today = datetime.now(ET).date().isoformat()
-    past = [stamp for stamp in dates if stamp <= today]
-    return past[0] if past else dates[0]
+    past = [stamp for stamp in dates if stamp and stamp <= today]
+    if past:
+        return past[0]
+    return yesterday()
 
 
 def read_results(db_path, league=None, day=None, window="night"):
     """Read existing tables through mode=ro. Legacy records never become model-specific wins."""
+    today = datetime.now(ET).date().isoformat()
+    # Future nights are forecast-only Pending — coerce to the latest graded night.
+    if day and day > today:
+        # #region agent log
+        try:
+            import json as _json, time as _time
+            open('/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-42a59c.log','a').write(_json.dumps({"sessionId":"42a59c","hypothesisId":"H2","location":"sports_props_hub.py:read_results","message":"coerce future day","data":{"requested":day,"today":today,"league":league},"timestamp":int(_time.time()*1000)})+'\n')
+        except Exception:
+            pass
+        # #endregion
+        day = None
     day = day or default_results_day(db_path, league)
     if datetime.strptime(day, "%Y-%m-%d").strftime("%Y-%m-%d") != day:
         raise ValueError("Invalid date")
@@ -515,6 +550,9 @@ def read_results(db_path, league=None, day=None, window="night"):
             "win_rate": graded["win_rate"],
             "reason": "Saved pregame picks graded against the final box score.",
         })
+    # Results date picker must not offer future forecast nights (all Pending).
+    today = datetime.now(ET).date().isoformat()
+    past_dates = [stamp for stamp in result_dates(db_path, league) if stamp and stamp <= today]
     return {"league": league, "result_date": day, "start_date": first_day, "window": window,
             "graded": graded,
             "season_starts": starts if window == "season" else None, "count": len(rows), "items": rows,
@@ -523,5 +561,5 @@ def read_results(db_path, league=None, day=None, window="night"):
             "by_prop_type": [{"prop_type": key, "recorded": n, "win_rate": None}
                              for key, n in sorted(markets.items())],
             "readonly": True, "records_available": "player_prop_picks" in tables,
-            "dates": result_dates(db_path, league),
+            "dates": past_dates,
             "notice": "Win and loss below are the saved pick against the final stat. Named-model records are separate and only appear when that model saved a pregame pick."}

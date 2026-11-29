@@ -132,14 +132,9 @@ def latest_results_date(original_db, league=None, before=None):
         ).fetchone()[0]
         if day:
             return day
-        # Sport whose only recorded slate tips tomorrow (pick_date > today):
-        # still surface that night so Results is not a blank yesterday.
-        upcoming_params = [league] if league else []
-        return conn.execute(
-            "SELECT MAX(pick_date) FROM forecasts"
-            + (" WHERE league=?" if league else ""),
-            upcoming_params,
-        ).fetchone()[0]
+        # Do NOT return a future-only forecast night here. Results callers treat
+        # this as the default board date; a future slate is all Pending / N/A.
+        return None
 
 
 def read(original_db, day, league=None, end_day=None):

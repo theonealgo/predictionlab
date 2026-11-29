@@ -35,7 +35,11 @@ export default function PropsPage() {
   const [streaks, setStreaks] = useState(null);
   const [resultsError, setResultsError] = useState('');
   // Empty until the API names the latest night with records — calendar yesterday is often all N/A.
-  const [day, setDay] = useState(() => new URLSearchParams(window.location.search).get('results_date') || '');
+  // Never seed Results from a future results_date (forecast nights are all Pending).
+  const [day, setDay] = useState(() => {
+    const requestedDay = new URLSearchParams(window.location.search).get('results_date') || '';
+    return requestedDay && requestedDay <= todayET() ? requestedDay : '';
+  });
   const [resultWindow, setResultWindow] = useState(() => new URLSearchParams(window.location.search).get('results_window') || 'night');
   const [propsDay, setPropsDay] = useState(() => opening.get('date') || todayET());
   const [market, setMarket] = useState('all');
@@ -59,11 +63,17 @@ export default function PropsPage() {
   }, [day, resultWindow, league, model, resultSide]);
 
   // Choosing a sport loads the latest night with records (API picks the day when
-  // results_date was not set). An explicit date always wins.
+  // results_date was not set). An explicit past date always wins; future is cleared.
   useEffect(() => {
     if (!league) return undefined;
+    const today = todayET();
+    const loadDay = day && day <= today ? day : null;
+    if (day && day > today) setDay('');
     setResultsError('');
-    setResultsQuery({ league, day: day || null, window: resultWindow, n: Date.now() });
+    setResultsQuery({ league, day: loadDay, window: resultWindow, n: Date.now() });
+    // #region agent log
+    fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H1-H2',location:'PropsPage.jsx:league-day-effect',message:'results query armed',data:{league,day,loadDay,resultWindow,today},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     return undefined;
   }, [league, day, resultWindow]);
 
@@ -136,15 +146,21 @@ export default function PropsPage() {
       setResults(data);
       setItemsReady(true);
       setResultsError('');
-      // Newest recorded night on/before today. Prefer dates[] (newest first) so a
-      // stale result_date cannot strand Results on an empty night; skip future
-      // forecast-only dates (all Pending).
+      // Newest recorded night on/before today. Never fall back to a future
+      // result_date — that left NHL Results on 2026-12-05 with all Pending.
       if (!resultsQuery.day) {
         const today = todayET();
         const past = (data?.dates || []).find((stamp) => stamp && stamp <= today);
         const graded = data?.result_date && data.result_date <= today ? data.result_date : null;
-        const newest = past || graded || data?.result_date;
+        const newest = graded || past || null;
+        // #region agent log
+        fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H2',location:'PropsPage.jsx:results-loaded',message:'auto date pick',data:{today,apiResultDate:data?.result_date,datesHead:(data?.dates||[]).slice(0,5),past,graded,newest,modelCount:(data?.models||[]).length,itemCount:(data?.items||[]).length,propTypes:[...new Set((data?.items||[]).map(r=>r.prop_type).filter(Boolean))].slice(0,8)},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
         if (newest) setDay(newest);
+      } else {
+        // #region agent log
+        fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H1',location:'PropsPage.jsx:results-loaded',message:'explicit day load',data:{day:resultsQuery.day,apiResultDate:data?.result_date,itemCount:(data?.items||[]).length,models:(data?.models||[]).map(m=>({id:m.id,name:m.name,decided:m.decided}))},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
       }
     }).catch(() => { if (alive) setResultsError('Could not load recorded results. Please retry.'); });
     return () => { alive = false; };
@@ -342,14 +358,15 @@ export default function PropsPage() {
               <option value="">Choose a sport</option>
               {SPORTS.map((code) => <option key={code} value={code}>{nameOf(code)}</option>)}
             </select></label>
-            <label>Date<input aria-label="Prop results date" type="date" value={day} onChange={(e) => {
-              if (e.target.value) setDay(e.target.value);
+            <label>Date<input aria-label="Prop results date" type="date" max={todayET()} value={day} onChange={(e) => {
+              const next = e.target.value;
+              if (next && next <= todayET()) setDay(next);
             }} /></label>
             <label>Range<select aria-label="Prop results period" value={resultWindow} onChange={e => setResultWindow(e.target.value)}>
               <option value="night">This date only</option><option value="7">7 days ending this date</option>
               <option value="30">30 days ending this date</option><option value="season">Season through this date</option>
             </select></label>
-            <label>Model<select value={model} onChange={(e) => setModel(e.target.value)}>
+            <label>Model<select aria-label="Prop results model" value={model} onChange={(e) => setModel(e.target.value)}>
               <option value="all">All models</option>
               {(results?.models || []).filter((item) => item.decided || item.first_recorded_date || item.id === '_saved').map((item) =>
                 <option key={item.id} value={item.id}>{item.name}</option>)}
