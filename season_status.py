@@ -213,6 +213,19 @@ def _refresh_in_background() -> None:
     threading.Thread(target=_run, daemon=True, name="espn-season-status").start()
 
 
+def espn_league_info(sport: str) -> dict | None:
+    """Cached ESPN calendar row for one league (start/end/type), or None."""
+    key = str(sport or "").strip().upper()
+    if key not in LEAGUE_PATHS:
+        return None
+    if not _state["leagues"]:
+        _load_disk()
+    _refresh_in_background()
+    with _lock:
+        info = (_state.get("leagues") or {}).get(key)
+    return dict(info) if isinstance(info, dict) else None
+
+
 def espn_in_season(sport: str, today: datetime | None = None) -> bool | None:
     """ESPN's answer for one league, or None (caller uses the fixed calendar)."""
     if sport not in LEAGUE_PATHS:

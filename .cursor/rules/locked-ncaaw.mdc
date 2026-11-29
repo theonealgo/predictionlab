@@ -16,4 +16,6 @@ Owner 2026-10-29: picks missed the 2026-11-01 opener (ESPN date-range 400); day-
 
 Owner 2026-10-29: same as NCAAB — Efficiency from the PL spread when blank, Books N/A instead of a copy of the PL moneyline, school logos from `data/ncaa_basketball_team_ids.json`. Miss closed — locked.
 
+Owner 2026-11-29: Kalshi chip (KXNCAAWBGAME) + shared pick-v2 card UI on NCAAW picks. Miss closed — locked.
+
 Do not put lock text on user-facing HTML.

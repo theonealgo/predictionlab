@@ -24,4 +24,6 @@ Owner 2026-10-17 ("PL is our own odds engine"): a current picks card with no sto
 
 Owner 2026-10-17: the season Consensus Historical Record chip counts the results consensus table's own games plus the same card-graded Past 7 swap the table makes (`consensus_table_rows.py`), so a season chip always holds the table's Past 7 / Past 30. Miss closed — locked.
 
+Owner 2026-11-29: Kalshi chip (KXNCAAFGAME) + shared pick-v2 card UI on NCAAF picks. Miss closed — locked.
+
 Do not put lock text on user-facing HTML.

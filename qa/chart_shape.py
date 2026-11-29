@@ -3620,3 +3620,138 @@ def pagespeed_insight_issues(html: str) -> list[str]:
     if not re.search(r"<link\b[^>]*rel=[\"']canonical[\"']", html, flags=re.I):
         issues.append("SEO: canonical link missing")
     return issues
+
+
+# Sports that stamp Kalshi chips on pick cards (not Golf volume board / CFL).
+KALSHI_PICK_CARD_SPORTS = frozenset({
+    "NBA", "NHL", "NCAAB", "NCAAW", "NFL", "NCAAF",
+    "SOCCER", "TENNIS", "UFC", "WNBA", "MLB",
+})
+
+
+def _parse_kalshi_pct(raw: str) -> float | None:
+    text = re.sub(r"<[^>]+>", "", raw or "").strip()
+    if not text or text in {"—", "–", "-", "N/A", "NA"}:
+        return None
+    m = re.match(r"^(\d+(?:\.\d+)?)\s*%?$", text)
+    if not m:
+        return None
+    try:
+        return float(m.group(1))
+    except ValueError:
+        return None
+
+
+def _parse_kalshi_count(raw: str) -> int | None:
+    text = re.sub(r"<[^>]+>", "", raw or "").strip()
+    if not text or text in {"—", "–", "-", "N/A", "NA"}:
+        return None
+    digits = re.sub(r"[^\d]", "", text)
+    if not digits:
+        return None
+    try:
+        return int(digits)
+    except ValueError:
+        return None
+
+
+def kalshi_card_number_issues(html: str, sport: str = "") -> list[str]:
+    """FAIL when a Kalshi chip shows impossible percents / volumes.
+
+    - Side % that are not a dash must be in 0..100
+    - When both sides have %, they must sum to ~100 (±2)
+    - Vol / Total Volume / Open Interest that are not a dash must be integers
+    Does not invent chips when Kalshi has no market for a matchup.
+    """
+    if not html or "kalshi-chip" not in html:
+        return []
+    sport_u = (sport or "").strip().upper()
+    if sport_u and sport_u not in KALSHI_PICK_CARD_SPORTS:
+        return []
+    issues: list[str] = []
+    # Split on chip open tags — nested-div regex is unreliable for this markup.
+    parts = re.split(r'(?=<div class="kalshi-chip\b)', html, flags=re.I)
+    chips = [c[:3000] for c in parts[1:] if re.match(r'<div class="kalshi-chip\b', c, flags=re.I)]
+    bad_pct = 0
+    bad_sum = 0
+    bad_vol = 0
+    checked = 0
+    for chip in chips:
+        checked += 1
+        pcts = re.findall(
+            r'class="kalshi-side-pct[^"]*"[^>]*>([\s\S]*?)</div>',
+            chip,
+            flags=re.I,
+        )
+        nums: list[float] = []
+        for raw in pcts[:2]:
+            val = _parse_kalshi_pct(raw)
+            text = re.sub(r"<[^>]+>", "", raw or "").strip()
+            if text in {"—", "–", "-", "N/A", "NA", ""}:
+                continue
+            if val is None or val < 0 or val > 100:
+                bad_pct += 1
+            else:
+                nums.append(val)
+        if len(nums) == 2 and abs(nums[0] + nums[1] - 100.0) > 2.05:
+            bad_sum += 1
+        for raw in re.findall(
+            r'(?:kalshi-side-vol|kalshi-stat-val)[^>]*>([\s\S]*?)</div>',
+            chip,
+            flags=re.I,
+        ):
+            text = re.sub(r"<[^>]+>", "", raw or "").strip()
+            text = re.sub(r"^Vol:\s*", "", text, flags=re.I).strip()
+            if text in {"—", "–", "-", "N/A", "NA", "", "contracts"}:
+                continue
+            if _parse_kalshi_count(text) is None:
+                bad_vol += 1
+    label = sport_u or "page"
+    if bad_pct:
+        issues.append(
+            f"{label}: {bad_pct} Kalshi side % value(s) are not a number in 0–100"
+        )
+    if bad_sum:
+        issues.append(
+            f"{label}: {bad_sum} Kalshi chip(s) have side % that do not sum to ~100"
+        )
+    if bad_vol:
+        issues.append(
+            f"{label}: {bad_vol} Kalshi volume / open-interest value(s) are not numeric"
+        )
+    if checked == 0 and "kalshi-chip" in html:
+        issues.append(f"{label}: Kalshi chip markup present but could not be parsed")
+    return issues
+
+
+def kalshi_picks_coverage_issues(html: str, sport: str = "") -> list[str]:
+    """Issues when upcoming pick cards have zero Kalshi chips but the board has markets.
+
+    Only fires when Kalshi currently lists open games for that sport and the
+    picks page has upcoming cards with no kalshi-chip at all.
+    """
+    sport_u = (sport or "").strip().upper()
+    if sport_u not in KALSHI_PICK_CARD_SPORTS:
+        return []
+    if not html or "data-pick-card" not in html:
+        return []
+    if "kalshi-chip" in html:
+        return []
+    # Off-season / empty slate: nothing to stamp.
+    if "No predictions available" in html or "is in the off-season" in html:
+        return []
+    try:
+        from kalshi_nba.board import get_board
+        board = get_board(sport=sport_u)
+        games = board.get("games") or []
+    except Exception:
+        return []
+    if not games:
+        return []
+    upcoming = html.count("data-pick-card")
+    if upcoming < 1:
+        return []
+    return [
+        f"{sport_u}: {upcoming} pick card(s) but 0 Kalshi chips while Kalshi lists "
+        f"{len(games)} open game market(s)"
+    ]

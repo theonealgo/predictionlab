@@ -621,6 +621,14 @@
     </style>
     <link rel="stylesheet" href="/static/css/research-theme.css">
     <link rel="stylesheet" href="/static/css/picks-nav-overrides.css">
+    {% if sport == 'NBA' %}
+    <link rel="stylesheet" href="/static/css/nba-pick-cards.css?v=nba-v2-3">
+    {% elif sport == 'NHL' %}
+    <link rel="stylesheet" href="/static/css/nhl-pick-cards.css?v=nhl-v2-1">
+    {% endif %}
+    {% if sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'CFL', 'WNBA', 'MLB'] %}
+    <link rel="stylesheet" href="/static/css/pick-v2-cards.css?v=pl-v2-1">
+    {% endif %}
     {% set _pcm = picks_chart_markets if picks_chart_markets is defined and picks_chart_markets is not none else (['moneyline'] if sport == 'TENNIS' else (['moneyline', 'spread', 'totals'] if sport not in ('GOLF', 'UFC') else [])) %}
     {% set _has_market_chart = _pcm and _pcm|length > 0 %}
     {% set _show_market_tabs = _pcm and _pcm|length > 1 %}

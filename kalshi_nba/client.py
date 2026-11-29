@@ -11,20 +11,50 @@ from typing import Any
 
 BASE = "https://external-api.kalshi.com/trade-api/v2"
 
-# Series tickers for team-sport game markets (when Kalshi lists them).
+# Primary series ticker per sport (game / match markets when Kalshi lists them).
 SERIES_BY_SPORT = {
     "NBA": "KXNBAGAME",
     "NFL": "KXNFLGAME",
     "NHL": "KXNHLGAME",
     "MLB": "KXMLBGAME",
     "NCAAF": "KXNCAAFGAME",
-    "NCAAB": "KXNCAABGAME",
+    "NCAAB": "KXNCAAMBGAME",
+    "NCAAW": "KXNCAAWBGAME",
     "WNBA": "KXWNBAGAME",
-    "CFL": "KXCFLLGAME",
+    "CFL": "KXCFLGAME",
+    "SOCCER": "KXEPLGAME",
+    "TENNIS": "KXATPMATCH",
+    "UFC": "KXUFCFIGHT",
+    "GOLF": "KXPGATOUR",  # tournament board only — not pick cards
+}
+
+# Extra series merged into the same sport board (open markets only).
+SERIES_EXTRA_BY_SPORT = {
+    "SOCCER": ("KXMLSGAME", "KXLALIGA", "KXBUNDESLIGA", "KXSERIEA", "KXLIGUE1"),
+    # Challenger series stay open when main tour match markets are dark.
+    "TENNIS": (
+        "KXWTAMATCH",
+        "KXATPCHALLENGERMATCH",
+        "KXWTACHALLENGERMATCH",
+        "KXCHALLENGERMATCH",
+    ),
 }
 
 # Back-compat alias used by older NBA-only callers.
 SERIES = SERIES_BY_SPORT["NBA"]
+
+
+def series_list_for(sport: str) -> list[str]:
+    sport = (sport or "").upper()
+    primary = SERIES_BY_SPORT.get(sport)
+    if not primary:
+        return []
+    extra = SERIES_EXTRA_BY_SPORT.get(sport) or ()
+    out = [primary]
+    for s in extra:
+        if s and s not in out:
+            out.append(s)
+    return out
 
 
 def get_json(path: str, params: dict | None = None, timeout: float = 8.0) -> dict[str, Any]:
@@ -74,6 +104,27 @@ def fetch_game_markets(
         cursor = data.get("cursor") or ""
         if not cursor or not batch:
             break
+    return out
+
+
+def fetch_sport_markets(sport: str, status: str = "open") -> list[dict]:
+    """Open markets for a sport (primary + extra series)."""
+    sport = (sport or "").upper()
+    pages = 8 if sport in {"NCAAB", "NCAAW", "SOCCER"} else 5
+    out: list[dict] = []
+    seen = set()
+    for series in series_list_for(sport):
+        try:
+            batch = fetch_game_markets(series, status=status, max_pages=pages)
+        except Exception:
+            continue
+        for m in batch:
+            tid = m.get("ticker")
+            if tid and tid in seen:
+                continue
+            if tid:
+                seen.add(tid)
+            out.append(m)
     return out
 
 

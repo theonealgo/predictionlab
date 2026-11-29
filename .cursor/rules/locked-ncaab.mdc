@@ -26,4 +26,6 @@ Owner 2026-10-29: picks cards with a blank Efficiency get it from the PL spread 
 
 Owner 2026-10-30: 24 more small-college ESPN ids added to `data/ncaa_basketball_team_ids.json`; schools ESPN has no logo for keep the site logo. Miss closed — locked.
 
+Owner 2026-11-29: Kalshi chip (KXNCAAMBGAME) + shared pick-v2 card UI on NCAAB picks. Miss closed — locked.
+
 Do not put lock text on user-facing HTML.

@@ -4850,22 +4850,32 @@ def _hydrate_book_lines_db_only__ncaab(sport, predictions):
 
 
 def _hydrate_book_lines_db_only__ncaaw(sport, predictions):
-    """Fill book_* from betting_lines only (no ESPN HTTP — safe inside get_upcoming)."""
+    """Fill book_* from betting_lines only (no ESPN HTTP — safe inside get_upcoming).
+
+    Prefer rows for cards missing either moneyline (some NCAAW cards only had one
+    side or a blank Market Odds face while a DB row existed under the matchup key).
+    """
     if not predictions:
         return
-    upcoming = [
+    need = [
         p for p in predictions
         if isinstance(p, dict)
         and p.get('home_score') is None
         and p.get('game_id')
+        and (
+            p.get('book_home_moneyline') is None
+            or p.get('book_away_moneyline') is None
+            or p.get('book_spread') is None
+            or p.get('book_total') is None
+        )
     ]
-    if not upcoming:
+    if not need:
         return
     by_gid = _bulk_load_book_lines_from_db(
-        sport, [str(p['game_id']) for p in upcoming],
+        sport, [str(p['game_id']) for p in need],
     )
     by_key = _bulk_load_book_lines_by_matchup(sport)
-    for pred in upcoming:
+    for pred in need:
         gid = str(pred.get('game_id') or '')
         row = by_gid.get(gid)
         if not row:
@@ -6870,8 +6880,31 @@ def _fill_nfl_efficiency_from_published__golf(card: dict) -> None:
 
 @_sport_variant.per_sport(ncaaf="_fill_nfl_efficiency_from_published__ncaaf", mlb="_fill_nfl_efficiency_from_published__mlb", nhl="_fill_nfl_efficiency_from_published__nhl", nba="_fill_nfl_efficiency_from_published__nba", ncaab="_fill_nfl_efficiency_from_published__ncaab", ncaaw="_fill_nfl_efficiency_from_published__ncaaw", wnba="_fill_nfl_efficiency_from_published__wnba", cfl="_fill_nfl_efficiency_from_published__cfl", soccer="_fill_nfl_efficiency_from_published__soccer", tennis="_fill_nfl_efficiency_from_published__tennis", ufc="_fill_nfl_efficiency_from_published__ufc", golf="_fill_nfl_efficiency_from_published__golf")
 def _fill_nfl_efficiency_from_published(card: dict) -> None:
-    """Keep a stored Efficiency percent. Do not copy another model onto it."""
-    return
+    """NFL Efficiency from the published PL spread so the 6-model badge counts it.
+
+    Display only — does not move Edge or the locked face pick. Without this,
+    Efficiency stays blank at render (badge 5/5) and is filled later in HTML.
+    """
+    if not isinstance(card, dict):
+        return
+    if _safe_float(card.get('efficiency_prob')) is not None:
+        return
+    sp = _safe_float(
+        card.get('efficiency_spread')
+        or card.get('disp_pl_spread')
+        or card.get('our_spread')
+        or card.get('lock_pl_spread')
+    )
+    if sp is not None:
+        try:
+            from sports.team_efficiency_attach import spread_to_home_prob_pct
+            card['efficiency_prob'] = spread_to_home_prob_pct(float(sp), 'NFL')
+        except Exception:
+            pass
+    if card.get('efficiency_prob') is None:
+        p = _safe_float(card.get('disp_ml_prob'))
+        if p is not None:
+            card['efficiency_prob'] = round(p, 1)
 
 
 def _nfl_elo_home_pct(card: dict):
@@ -11353,6 +11386,7 @@ def _restamp_soccer_chart_models(pred: dict) -> None:
 
 def _prepare_pred_card_display__ncaaf(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -11500,6 +11534,7 @@ def _prepare_pred_card_display__ncaaf(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__mlb(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -11627,6 +11662,7 @@ def _prepare_pred_card_display__mlb(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__nhl(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -11893,13 +11929,19 @@ def _fill_college_card_gaps(pred: dict, sport: str) -> None:
                 _set_card_book_lines(pred)
 
 
-def _prepare_pred_card_display__nba(pred: dict, sport: str = 'NBA') -> None:
-    """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+def _attach_kalshi_for_card(pred: dict, sport: str) -> None:
+    """Stamp Kalshi chip data onto a pred card when that sport is enabled."""
     try:
-        from kalshi_nba import attach_kalshi_to_nba_card
-        attach_kalshi_to_nba_card(pred)
+        from kalshi_nba import KALSHI_CARD_SPORTS, attach_kalshi_to_card
+        if (sport or "").upper() in KALSHI_CARD_SPORTS:
+            attach_kalshi_to_card(pred, sport=(sport or "NBA").upper())
     except Exception:
         pass
+
+
+def _prepare_pred_card_display__nba(pred: dict, sport: str = 'NBA') -> None:
+    """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12026,6 +12068,7 @@ def _prepare_pred_card_display__nba(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__ncaab(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12153,6 +12196,7 @@ def _prepare_pred_card_display__ncaab(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__ncaaw(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12280,6 +12324,7 @@ def _prepare_pred_card_display__ncaaw(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__wnba(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         if pred.get('pl_model_home_ml') is None and pred.get('pl_model_away_ml') is None:
             _set_card_pl_moneylines(pred)
@@ -12406,6 +12451,7 @@ def _prepare_pred_card_display__wnba(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__cfl(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12530,6 +12576,7 @@ def _prepare_pred_card_display__cfl(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__soccer(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12654,6 +12701,7 @@ def _prepare_pred_card_display__soccer(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__tennis(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12778,6 +12826,7 @@ def _prepare_pred_card_display__tennis(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__ufc(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -12902,6 +12951,7 @@ def _prepare_pred_card_display__ufc(pred: dict, sport: str = 'NBA') -> None:
 
 def _prepare_pred_card_display__golf(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -13027,6 +13077,7 @@ def _prepare_pred_card_display__golf(pred: dict, sport: str = 'NBA') -> None:
 @_sport_variant.per_sport(ncaaf="_prepare_pred_card_display__ncaaf", mlb="_prepare_pred_card_display__mlb", nhl="_prepare_pred_card_display__nhl", nba="_prepare_pred_card_display__nba", ncaab="_prepare_pred_card_display__ncaab", ncaaw="_prepare_pred_card_display__ncaaw", wnba="_prepare_pred_card_display__wnba", cfl="_prepare_pred_card_display__cfl", soccer="_prepare_pred_card_display__soccer", tennis="_prepare_pred_card_display__tennis", ufc="_prepare_pred_card_display__ufc", golf="_prepare_pred_card_display__golf")
 def _prepare_pred_card_display(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    _attach_kalshi_for_card(pred, sport)
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -18236,7 +18287,22 @@ def _served_layout_last__tennis(response):
             from_disk = bool(getattr(_layout_g, "_pl_results_from_disk", False))
         except Exception:
             from_disk = False
-        if from_disk and (path or "").rstrip("/").endswith(("-results", "-picks")):
+        path_l = (path or "").rstrip("/").lower()
+        if from_disk and path_l.endswith(("-results", "-picks")):
+            # Cheap heal: blank tennis Consensus Historical chips on a saved picks page.
+            if path_l.endswith("tennis-picks"):
+                try:
+                    html = response.get_data(as_text=True)
+                    if html and re.search(
+                        r'consensus-hist-chip[\s\S]{0,220}?line-chip-val[^>]*>\s*(?:—|Split:\s*—)\s*<',
+                        html,
+                    ):
+                        from tennis_live import _inject_tennis_consensus_hist
+                        fixed = _inject_tennis_consensus_hist(html) or html
+                        if fixed != html:
+                            response.set_data(fixed)
+                except Exception:
+                    pass
             return response
         html = response.get_data(as_text=True)
         if not html or "<html" not in html.lower():
@@ -18252,21 +18318,15 @@ def _served_layout_last__tennis(response):
         _root = _os_v2.path.dirname(_os_v2.path.abspath(__file__))
         if _root not in _layout_sys.path:
             _layout_sys.path.insert(0, _root)
-        try:
-            from flask import g as _layout_g
-            from_disk = bool(getattr(_layout_g, "_pl_results_from_disk", False))
-        except Exception:
-            from_disk = False
-        # Saved pages are finished. Re-running layout on 300KB–1.5MB HTML
-        # was costing multi-second (sometimes 30s+) results hits on the only worker.
-        if from_disk and (path or "").rstrip("/").endswith(("-results", "-picks")):
-            return response
         import served_layout_fixes
         fixed = served_layout_fixes.apply_served_layout(html, sport, path, view) or html
         if sport == "TENNIS":
             try:
                 from tennis_live import finalize_tennis_html
                 fixed = finalize_tennis_html(fixed, path=path, view=view) or fixed
+                if path_l.endswith("tennis-picks"):
+                    from tennis_live import _inject_tennis_consensus_hist
+                    fixed = _inject_tennis_consensus_hist(fixed) or fixed
             except Exception:
                 logger.exception("tennis page finalize failed")
         if fixed != html:
@@ -19890,17 +19950,56 @@ def _nba_page_fixes(response):
                 out = re.sub(r"</body>", lambda m: extra + "</body>", out, count=1, flags=re.I)
             else:
                 out += extra
-        # Volume chips on NBA picks cards (saved + live). NBA only — not other sports.
-        if path in ("/nba-picks", "/nba-projections", "/nba-predictions"):
-            try:
-                from kalshi_nba import inject_kalshi_chips_into_nba_html
-                out = inject_kalshi_chips_into_nba_html(out)
-            except Exception as _kx_exc:
-                logger.debug('NBA volume chip inject skipped: %s', _kx_exc)
+        # Volume chips on Kalshi-enabled picks cards (saved + live).
+        try:
+            from kalshi_nba import KALSHI_CARD_SPORTS, inject_kalshi_chips_into_sport_html
+            _kx_sport = None
+            for _sp in sorted(KALSHI_CARD_SPORTS):
+                _slug = _sp.lower()
+                if path in (f"/{_slug}-picks", f"/{_slug}-projections", f"/{_slug}-predictions"):
+                    _kx_sport = _sp
+                    break
+            if _kx_sport:
+                out = inject_kalshi_chips_into_sport_html(out, sport=_kx_sport)
+        except Exception as _kx_exc:
+            logger.debug('Kalshi volume chip inject skipped: %s', _kx_exc)
         if out != html:
             response.set_data(out)
     except Exception:
         pass
+    return response
+
+
+@app.after_request
+def _kalshi_picks_chip_inject(response):
+    """Stamp Kalshi chips on every Kalshi-enabled sport picks page (not NBA-only).
+
+    Soccer / tennis / UFC / college / etc. were skipped when inject lived inside
+    _nba_page_fixes (that hook returns before non-NBA paths).
+    """
+    try:
+        if getattr(response, "status_code", 200) != 200:
+            return response
+        if "html" not in ((getattr(response, "mimetype", None) or "") + "").lower():
+            return response
+        path = (request.path or "").rstrip("/")
+        from kalshi_nba import KALSHI_CARD_SPORTS, inject_kalshi_chips_into_sport_html
+        sport = None
+        for sp in sorted(KALSHI_CARD_SPORTS):
+            slug = sp.lower()
+            if path in (f"/{slug}-picks", f"/{slug}-projections", f"/{slug}-predictions"):
+                sport = sp
+                break
+        if not sport:
+            return response
+        html = response.get_data(as_text=True)
+        if not html or "game-card-stack" not in html:
+            return response
+        fixed = inject_kalshi_chips_into_sport_html(html, sport=sport)
+        if fixed and fixed != html:
+            response.set_data(fixed)
+    except Exception as exc:
+        logger.debug("Kalshi picks chip inject skipped: %s", exc)
     return response
 
 
@@ -31319,6 +31418,30 @@ def _format_published_card_face(pred: dict, sport: str = 'NBA') -> None:
         _fill_mlb_edge_display(pred)
     if sport == 'NFL':
         _fill_nfl_placeholder_edge_from_published(pred)
+        # Lock snap may keep ensemble_prob but omit face_* — paint Market Consensus
+        # on the card face from the already-published ensemble (display only).
+        _ens_face = _normalize_home_win_prob_pct(
+            pred.get('ensemble_prob') or pred.get('ens_prob')
+        )
+        if (
+            pred.get('face_home_prob') is None
+            and _ens_face is not None
+            and abs(_ens_face - 50.0) >= 0.05
+        ):
+            pred['face_home_prob'] = round(_ens_face, 1)
+            pred['face_away_prob'] = round(100.0 - _ens_face, 1)
+            if not pred.get('face_model_label'):
+                pred['face_model_label'] = 'Sharp Consensus'
+            pred['face_pick_confidence'] = max(
+                pred['face_home_prob'], pred['face_away_prob']
+            )
+            pred['face_pick_team'] = (
+                pred.get('home_team_id') if _ens_face >= 50.0 else pred.get('away_team_id')
+            )
+            if pred.get('ens_prob') is None:
+                pred['ens_prob'] = pred['face_home_prob']
+        else:
+            _repair_nfl_locked_pickem_face(pred)
     if sport == 'NHL':
         _restore_nhl_live_book_mls(pred)
         _refresh_nhl_face_from_real_models(pred)
@@ -83662,8 +83785,22 @@ def get_season_phase(sport, today=None):
 # ===== SECTION: Off-season messaging =====
 def _next_season_start(sport, today=None):
     """Datetime of the upcoming season start for a sport (or None if the sport
-    is in-season or has no modeled season window)."""
+    is in-season or has no modeled season window).
+
+    Prefers ESPN's league calendar opener when the sport is not live yet.
+    """
     today = today or datetime.now()
+    try:
+        from season_status import espn_in_season, espn_league_info
+        if espn_in_season(sport, today) is False:
+            info = espn_league_info(sport) or {}
+            start_s = str(info.get("start") or "")[:10]
+            if len(start_s) == 10:
+                espn_start = datetime.strptime(start_s, "%Y-%m-%d")
+                if espn_start.date() > (today.date() if isinstance(today, datetime) else today):
+                    return espn_start
+    except Exception:
+        pass
     min_live = _SPORT_MIN_LIVE_DATES.get(sport)
     if min_live and today < min_live:
         return min_live
@@ -83695,8 +83832,11 @@ def _offseason_message(sport, today=None):
     start = _next_season_start(sport, today)
     if start:
         _date_label = start.strftime('%B %d, %Y').replace(' 0', ' ')
-        return (f"{name} is in the off-season. The next season starts {_date_label}. "
-                "Until then, you can review last season's results below.")
+        _year = start.year
+        return (
+            f"{name} {_year} Season starts {_date_label}. "
+            "Until then, you can review last season's results below."
+        )
     return _OFFSEASON_SPORTS_HINT.get(sport) or (
         f"{name} is currently in the off-season. Check back when the schedule is "
         "live, or review last season's results below.")
@@ -93367,10 +93507,10 @@ def _apply_nfl_picks_html_fixups__nba(html):
     except Exception as exc:
         logger.debug('NFL consensus/H2H face inject skipped: %s', exc)
     try:
-        from kalshi_nba import inject_kalshi_chips_into_nba_html
-        html = inject_kalshi_chips_into_nba_html(html)
+        from kalshi_nba import inject_kalshi_chips_into_sport_html
+        html = inject_kalshi_chips_into_sport_html(html, sport="NFL")
     except Exception as exc:
-        logger.debug('NBA Kalshi chip inject skipped: %s', exc)
+        logger.debug('NFL Kalshi chip inject skipped: %s', exc)
     return html
 
 
@@ -95712,10 +95852,19 @@ def _apply_soccer_picks_chrome(html):
         pass
     try:
         from soccer_ui_fixup import apply_soccer_picks_chrome
-        return apply_soccer_picks_chrome(html, league=_lg, region=_rg, week=_wk)
+        html = apply_soccer_picks_chrome(html, league=_lg, region=_rg, week=_wk)
     except Exception as _soccer_ui_e:
         logger.exception("Soccer picks chrome failed: %s", _soccer_ui_e)
-        return html
+    # League-filtered soccer pages rebuild/serve outside the all-leagues disk
+    # path; stamp Kalshi here so EPL (and other series) chips are not missed.
+    try:
+        from kalshi_nba import inject_kalshi_chips_into_sport_html
+        stamped = inject_kalshi_chips_into_sport_html(html, sport="SOCCER")
+        if stamped:
+            html = stamped
+    except Exception as _kx_e:
+        logger.debug("Soccer Kalshi chrome inject skipped: %s", _kx_e)
+    return html
 
 
 def _apply_soccer_picks_html_fixups__soccer(html, filter_date=None):
@@ -99150,6 +99299,15 @@ def _write_soccer_picks_disk(html):
         return
     if "const IS_PREMIUM = true" not in html:
         return
+    # Background rebuild calls sport_predictions() directly (no after_request),
+    # so stamp Kalshi before writing or the disk page stays chip-less.
+    try:
+        from kalshi_nba import inject_kalshi_chips_into_sport_html
+        stamped = inject_kalshi_chips_into_sport_html(html, sport="SOCCER")
+        if stamped:
+            html = stamped
+    except Exception:
+        pass
     if "<!-- pl-isolate-repaired v2 -->" not in html:
         html = html + "\n<!-- pl-isolate-repaired v2 -->"
     try:
@@ -132142,6 +132300,12 @@ try:
     _kalshi_nba.init_app(app)
 except Exception as _kalshi_e:
     logger.warning(f"kalshi nba not installed: {_kalshi_e}")
+
+try:
+    import ai_research as _ai_research
+    _ai_research.init_app(app)
+except Exception as _ai_research_e:
+    logger.warning(f"ai research not installed: {_ai_research_e}")
 
 try:
     import app_api as _app_api

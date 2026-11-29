@@ -75,6 +75,7 @@ from audit_config import (
     EXPECTED_DASHBOARD_SPORTS, FORBIDDEN_CONTENT,
     FULL_MODE_AUDITORS, HISTORY_DIR, MODEL_DISPLAY_NAMES, MODEL_KEYS,
     SHIP_MODE_AUDITORS, CHROME_MODE_AUDITORS, PAGESPEED_MODE_AUDITORS, UX_PERF_MODE_AUDITORS,
+    KALSHI_MODE_AUDITORS,
     PAGESPEED_PATHS, PAGESPEED_STRATEGY, PAGESPEED_PERF_FLOOR, PAGESPEED_A11Y_FLOOR,
     PAGE_SPEED_BUDGET, PREFLIGHT_TIMEOUT, QUICK_MODE_AUDITORS, REQUEST_TIMEOUT, SCREENSHOTS_DIR,
     SMTP_HOST, SMTP_PORT, SPORT_PICKS_SLUGS, SPORT_RESULTS_SLUGS, STALE_STRINGS,
@@ -196,7 +197,7 @@ def _make_session() -> requests.Session:
 HTTP_DEPENDENT_AUDITORS = frozenset({
     "routes", "content", "navigation", "cards", "models", "results", "csv",
     "gamecounts", "values", "screenshots", "seo", "consistency", "ship", "soccer", "chrome",
-    "espn_slate", "paywall",
+    "espn_slate", "paywall", "kalshi",
 })
 
 
@@ -616,6 +617,8 @@ class ContentAuditor:
             team_results_template_issues,
             tennis_chart_same_as_cards_issues,
             tennis_picks_slate_issues,
+            kalshi_card_number_issues,
+            kalshi_picks_coverage_issues,
         )
         _skip_junk = {"mlb-picks", "tennis-picks", "ufc-picks"}
         for slug in SPORT_PICKS_SLUGS:
@@ -659,6 +662,24 @@ class ContentAuditor:
             sport = slug.split("-")[0].upper()
             if sport == "SOCCER":
                 sport = "Soccer"
+            # Kalshi chip numbers (side %, volumes) on pick cards.
+            kx_sport = "SOCCER" if sport == "Soccer" else sport
+            kx_num = kalshi_card_number_issues(html, kx_sport)
+            if kx_num or "kalshi-chip" in html:
+                self.r.add(CheckResult(
+                    label=f"{kx_sport} Kalshi chip numbers",
+                    status=FAIL if kx_num else PASS,
+                    message="; ".join(kx_num) if kx_num else (
+                        "Kalshi side % in 0–100, sum ~100; volumes numeric"
+                    ),
+                    url=path, auditor=self.NAME))
+            kx_cov = kalshi_picks_coverage_issues(html, kx_sport)
+            if kx_cov:
+                self.r.add(CheckResult(
+                    label=f"{kx_sport} Kalshi chip coverage",
+                    status=WARN,
+                    message="; ".join(kx_cov),
+                    url=path, auditor=self.NAME))
             if sport != "Soccer":
                 tpl = team_picks_template_issues(html, sport)
                 if tpl:
@@ -3596,6 +3617,77 @@ def _run_pagespeed_checker(base: str, report: AuditReport):
     ).run()
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# KALSHI NUMBERS AUDITOR
+# ═══════════════════════════════════════════════════════════════════════════
+
+class KalshiAuditor:
+    """Check Kalshi chip side % / volumes on every sport picks page that stamps them."""
+
+    NAME = "kalshi"
+    # Golf = volume board only (no pick-card chips). CFL has no open series yet.
+    PICK_SLUGS = [
+        "nba-picks", "nhl-picks", "nfl-picks", "mlb-picks",
+        "ncaab-picks", "ncaaf-picks", "ncaaw-picks", "wnba-picks",
+        "soccer-picks", "tennis-picks", "ufc-picks",
+    ]
+
+    def __init__(self, session: requests.Session, base: str, report: AuditReport):
+        self.s = session
+        self.base = base
+        self.r = report
+
+    def _fetch(self, path: str) -> str:
+        started = _time_mod.perf_counter()
+        try:
+            resp = self.s.get(urljoin(self.base, path),
+                              timeout=REQUEST_TIMEOUT, allow_redirects=True)
+            _report_slow_page(self.r, path, _time_mod.perf_counter() - started,
+                              urljoin(self.base, path))
+            return resp.text
+        except Exception:
+            _report_slow_page(self.r, path, _time_mod.perf_counter() - started,
+                              urljoin(self.base, path))
+            return ""
+
+    def run(self):
+        from chart_shape import (
+            kalshi_card_number_issues,
+            kalshi_picks_coverage_issues,
+        )
+        for slug in self.PICK_SLUGS:
+            path = f"/{slug}"
+            html = self._fetch(path)
+            sport = slug.split("-")[0].upper()
+            if not html or len(html) < 500:
+                self.r.add(CheckResult(
+                    label=f"{sport} Kalshi page fetch",
+                    status=WARN,
+                    message="picks page empty or too short to audit Kalshi chips",
+                    url=path, auditor=self.NAME))
+                continue
+            chip_n = html.count("kalshi-chip")
+            kx_num = kalshi_card_number_issues(html, sport)
+            self.r.add(CheckResult(
+                label=f"{sport} Kalshi chip numbers",
+                status=FAIL if kx_num else PASS,
+                message=(
+                    "; ".join(kx_num) if kx_num else (
+                        f"{chip_n} Kalshi chip(s); side % in 0–100, sum ~100; volumes numeric"
+                        if chip_n else
+                        "No Kalshi chips on this page (ok when Kalshi has no markets)"
+                    )
+                ),
+                url=path, auditor=self.NAME))
+            kx_cov = kalshi_picks_coverage_issues(html, sport)
+            if kx_cov:
+                self.r.add(CheckResult(
+                    label=f"{sport} Kalshi chip coverage",
+                    status=WARN,
+                    message="; ".join(kx_cov),
+                    url=path, auditor=self.NAME))
+
+
 def _run_ux_perf_checker(session, base: str, report: AuditReport):
     """Speed + page memory + mobile sport-strip layout (React shell)."""
     from ux_perf_checker import run_ux_perf_checker
@@ -3617,7 +3709,12 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
     report = AuditReport(run_id=run_id, timestamp=ts, base_url=base)
 
     live = "predictionlab.io" in base
-    if getattr(args, "ux_perf", False) and not (
+    if getattr(args, "kalshi_only", False) and not (
+        getattr(args, "ship", False) or args.quick or getattr(args, "chrome", False)
+        or args.full or getattr(args, "pagespeed", False) or getattr(args, "ux_perf", False)
+    ):
+        mode = "kalshi_only"
+    elif getattr(args, "ux_perf", False) and not (
         getattr(args, "ship", False) or args.quick or getattr(args, "chrome", False)
         or args.full or getattr(args, "pagespeed", False)
     ):
@@ -3648,8 +3745,15 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
 
     session = _make_session()
 
-    # Determine which auditors to run
-    if getattr(args, "ux_perf", False) and not (
+    # Determine which auditors to run.
+    # Kalshi chip checks are part of --quick / --full (and content). Do not
+    # replace the whole suite with a 12-check Kalshi-only run unless asked.
+    if getattr(args, "kalshi_only", False) and not (
+        getattr(args, "ship", False) or args.quick or getattr(args, "chrome", False)
+        or args.full or getattr(args, "pagespeed", False) or getattr(args, "ux_perf", False)
+    ):
+        auditors_to_run = KALSHI_MODE_AUDITORS
+    elif getattr(args, "ux_perf", False) and not (
         getattr(args, "ship", False) or args.quick or getattr(args, "chrome", False)
         or args.full or getattr(args, "pagespeed", False)
     ):
@@ -3720,7 +3824,7 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
             for a in (
                 "routes", "content", "navigation", "cards", "models", "results",
                 "values", "gamecounts", "csv", "seo", "consistency", "chrome",
-                "ship", "soccer", "espn_slate", "ux_perf",
+                "ship", "soccer", "espn_slate", "ux_perf", "kalshi",
             )
         )
     )
@@ -3784,6 +3888,7 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
         run_auditor("ship", lambda: _run_ship_parity(session, paid_base, report))
         run_auditor("soccer", lambda: _run_soccer_checker(session, paid_base, report))
         run_auditor("espn_slate", lambda: _run_espn_slate_checker(session, paid_base, report))
+        run_auditor("kalshi", lambda: KalshiAuditor(session, paid_base, report).run())
         # Free vs paid boundary — always against the public origin, not the relay.
         run_auditor("paywall", lambda: _run_paywall_checker(public_base, report))
         # Schema auditor is static (DB schema + source scan), not HTTP-dependent —
@@ -3919,6 +4024,8 @@ def main():
                         help="Google PageSpeed Insights only (also included in --full/--ship)")
     parser.add_argument("--ux-perf", dest="ux_perf", action="store_true",
                         help="Speed + page memory + mobile sport-strip layout only")
+    parser.add_argument("--kalshi-only", dest="kalshi_only", action="store_true",
+                        help="OPTIONAL: Kalshi chip numbers alone (not the full suite)")
     parser.add_argument("--url",         type=str, default=None,
                         help=f"Override base URL (default: {BASE_URL})")
     parser.add_argument("--preflight",   action="store_true",
@@ -3946,8 +4053,16 @@ def main():
             print(f"   {fail.detail[:200]}")
         sys.exit(1)
 
-    # If neither quick, ship, chrome, pagespeed, nor full, default to full
-    if not args.quick and not args.ship and not getattr(args, "chrome", False) and not getattr(args, "pagespeed", False):
+    # If neither quick, ship, chrome, pagespeed, kalshi-only, nor full, default to full
+    # (full already includes the Kalshi auditor + content Kalshi number checks).
+    if (
+        not args.quick
+        and not args.ship
+        and not getattr(args, "chrome", False)
+        and not getattr(args, "pagespeed", False)
+        and not getattr(args, "kalshi_only", False)
+        and not getattr(args, "ux_perf", False)
+    ):
         args.full = True
 
     report = run_audit(args, base_url=target_url)

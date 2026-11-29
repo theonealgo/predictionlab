@@ -17,6 +17,8 @@
 {% set _xs_ah = card.xs_proj_away_pts if card.xs_proj_away_pts is defined else none %}
 {% set _xs_hh = card.xs_proj_home_pts if card.xs_proj_home_pts is defined else none %}
 {% set _show_odds_tbl = _disp_bs is not none or _disp_ps is not none or _disp_xs is not none or _disp_bt is not none or _disp_pt is not none or _disp_xt is not none or _pl_ah is not none or _xs_ah is not none %}
+{# Paywall on picks cards: logged-out visitors get the ML pick, win %, and Books only. Set by the picks page; other pages leave it unset. #}
+{% set _paywall = (card_paywall|default(false)) and not (is_premium|default(false)) %}
 
 {% if false %}
 {# Results now use the shared pick-card face below (scores + checkmarks). #}
@@ -174,8 +176,22 @@
 {% set _fa = (100 - _fh|float)|round(1) %}
 {% endif %}
 {% set _ens_ok = card.ens_correct if card.ens_correct is defined else none %}
-{% set _away_favored = _fa is not none and _fh is not none and _fa > _fh %}
-{% set _home_favored = _fh is not none and _fa is not none and _fh > _fa %}
+{% set _pick_s = (_chart_pick|string)|trim if (_chart_pick is defined and _chart_pick) else '' %}
+{% set _away_short = (team_short(away_id)|string)|trim %}
+{% set _home_short = (team_short(home_id)|string)|trim %}
+{% set _face_tie = _fa is none or _fh is none or _fa == _fh %}
+{% set _away_favored = (_fa is not none and _fh is not none and _fa > _fh) or (_face_tie and _pick_s != '' and _pick_s == _away_short) %}
+{% set _home_favored = (_fh is not none and _fa is not none and _fh > _fa) or (_face_tie and _pick_s != '' and _pick_s == _home_short and not _away_favored) %}
+{# Market underdog from books ML: +price is dog; if both negative, less-negative is dog. #}
+{% set _mkt = namespace(away_dog=false, home_dog=false) %}
+{% if bk_away is not none and bk_home is not none %}
+  {% set _ba = bk_away|float %}{% set _bh = bk_home|float %}
+  {% if _ba > 0 and _bh < 0 %}{% set _mkt.away_dog = true %}
+  {% elif _bh > 0 and _ba < 0 %}{% set _mkt.home_dog = true %}
+  {% elif _ba != _bh %}
+    {% if _ba > _bh %}{% set _mkt.away_dog = true %}{% else %}{% set _mkt.home_dog = true %}{% endif %}
+  {% endif %}
+{% endif %}
 {% set _book_spread_lbl = 'Books run line' if sport == 'MLB' else ('Books puck line' if sport == 'NHL' else 'Books spread') %}
 {% set _books_src = 'Books · DK' if card.book_provider is defined and card.book_provider and 'draftkings' in card.book_provider|lower else 'Books' %}
 {% set _book_ml_est = card.book_ml_estimated is defined and card.book_ml_estimated %}
@@ -183,14 +199,132 @@
 {% set _game_day = (card.game_date|string)[:10] if card.game_date is defined and card.game_date else '' %}
 {% set _books_later = (not is_final) and _game_day|length == 10 and today_date is defined and _game_day != (today_date|string)[:10] %}
 {% set _books_na_tip = 'Odds are posted the day before or the day of the contest. Check back on game date.' %}
+{% set _picks_v2 = (sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'CFL', 'WNBA', 'MLB'] and not is_results) %}
+{% if sport == 'NBA' %}
+{% set _v2 = 'nba' %}
+{% elif sport == 'NHL' %}
+{% set _v2 = 'nhl' %}
+{% else %}
+{% set _v2 = 'pl' %}
+{% endif %}
 
+{% if _picks_v2 %}
+{# NBA/NHL picks-only face (v2). Results cards keep the shared face below. #}
+<div class="{{ _v2 }}-pick-v2">
+<header class="pick-card-header">
+    <div class="{{ _v2 }}-v2-head-left">
+        <span class="league-badge">{{ sport_info.name if sport_info is defined else sport }}</span>
+        <div class="{{ _v2 }}-v2-matchup-title">{{ away_id }} <span class="vs">vs</span> {{ home_id }}</div>
+    </div>
+    <span class="game-time">{% if is_final %}FINAL{% elif card.game_time is defined and card.game_time %}{{ card.game_time }}{% else %}Upcoming{% endif %}</span>
+</header>
+
+<div class="matchup-row">
+    <div class="team-slot {% if _away_favored %}favored{% endif %}">
+        <div class="{{ _v2 }}-v2-team-top">
+            <img class="team-logo" src="{{ team_logo_url(sport, away_id) }}" alt="" width="44" height="44" loading="lazy">
+            <div class="{{ _v2 }}-v2-team-meta">
+                <span class="{{ _v2 }}-v2-role">{% if _away_favored %}Consensus Pick{% elif _mkt.away_dog %}Underdog{% elif _mkt.home_dog %}Favorite{% else %}Even{% endif %}</span>
+                <div class="team-name">{{ away_id }}</div>
+            </div>
+        </div>
+        <div class="{{ _v2 }}-v2-prob-label">Market Consensus</div>
+        {% if _fa is not none %}<div class="win-pct">{{ _fa }}<span class="unit">%</span></div>{% else %}<div class="win-pct">—</div>{% endif %}
+        <div class="ml-stack face-ml-stack">
+            <div class="ml-line face-books-ml">
+                <span class="ml-src books">Market Odds{% if _book_ml_est %} <span style="font-size:0.85em;opacity:0.7;">Est.</span>{% endif %}</span>
+                <span class="ml-num {% if bk_away is not none and bk_away < 0 %}fav{% elif bk_away is not none %}dog{% endif %}">{% if bk_away is not none %}{% if bk_away > 0 %}+{% endif %}{{ bk_away }}{% elif _books_later %}N/A{% else %}—{% endif %}</span>{% if bk_away is none and _books_later %}<button type="button" class="h2h-info-btn" title="{{ _books_na_tip }}" aria-label="{{ _books_na_tip }}">i</button>{% endif %}
+            </div>
+            <div class="ml-line face-pl-ml">
+                <span class="ml-src pl">PredictionLab</span>
+                <span class="ml-num {% if pl_away is not none and pl_away < 0 %}fav{% elif pl_away is not none %}dog{% endif %}">{% if pl_away is not none %}{% if pl_away > 0 %}+{% endif %}{{ pl_away }}{% else %}—{% endif %}</span>
+            </div>
+        </div>
+    </div>
+    <div class="matchup-at"><span class="{{ _v2 }}-v2-vs-pill">VS</span></div>
+    <div class="team-slot {% if _home_favored %}favored{% endif %}">
+        <div class="{{ _v2 }}-v2-team-top">
+            <img class="team-logo" src="{{ team_logo_url(sport, home_id) }}" alt="" width="44" height="44" loading="lazy">
+            <div class="{{ _v2 }}-v2-team-meta">
+                <span class="{{ _v2 }}-v2-role">{% if _home_favored %}Consensus Pick{% elif _mkt.home_dog %}Underdog{% elif _mkt.away_dog %}Favorite{% else %}Even{% endif %}</span>
+                <div class="team-name">{{ home_id }}</div>
+            </div>
+        </div>
+        <div class="{{ _v2 }}-v2-prob-label">Market Consensus</div>
+        {% if _fh is not none %}<div class="win-pct">{{ _fh }}<span class="unit">%</span></div>{% else %}<div class="win-pct">—</div>{% endif %}
+        <div class="ml-stack face-ml-stack">
+            <div class="ml-line face-books-ml">
+                <span class="ml-src books">Market Odds{% if _book_ml_est %} <span style="font-size:0.85em;opacity:0.7;">Est.</span>{% endif %}</span>
+                <span class="ml-num {% if bk_home is not none and bk_home < 0 %}fav{% elif bk_home is not none %}dog{% endif %}">{% if bk_home is not none %}{% if bk_home > 0 %}+{% endif %}{{ bk_home }}{% elif _books_later %}N/A{% else %}—{% endif %}</span>{% if bk_home is none and _books_later %}<button type="button" class="h2h-info-btn" title="{{ _books_na_tip }}" aria-label="{{ _books_na_tip }}">i</button>{% endif %}
+            </div>
+            <div class="ml-line face-pl-ml">
+                <span class="ml-src pl">PredictionLab</span>
+                <span class="ml-num {% if pl_home is not none and pl_home < 0 %}fav{% elif pl_home is not none %}dog{% endif %}">{% if pl_home is not none %}{% if pl_home > 0 %}+{% endif %}{{ pl_home }}{% else %}—{% endif %}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if _fa is not none and _fh is not none %}
+<div class="{{ _v2 }}-v2-split" aria-hidden="true"><span class="away" style="width:{{ _fa }}%"></span><span class="home" style="width:{{ _fh }}%"></span></div>
+{% endif %}
+
+{# Hist chips before Kalshi visually (CSS order). Injectors still find lines-strip. #}
+<div class="lines-strip">
+    <div class="line-chip consensus-hist-chip">
+        <div class="line-chip-label">Consensus Historical Record</div>
+        <div class="line-chip-val">—</div>
+    </div>
+    <div class="line-chip pl-vs-books-chip">
+        <div class="line-chip-label">PL vs Books</div>
+        <div class="line-chip-val">—</div>
+    </div>
+</div>
+
+{% if card.kalshi is defined and card.kalshi and not _paywall %}
+{% set _kx = card.kalshi %}
+{% set _kx_away = _kx.away if _kx.away is defined else none %}
+{% set _kx_home = _kx.home if _kx.home is defined else none %}
+<div class="kalshi-chip" data-kalshi="1">
+    <div class="kalshi-chip-head">
+        <div class="kalshi-chip-title">Kalshi Prediction Market</div>
+        <span class="kalshi-live">Live Market</span>
+    </div>
+    <div class="kalshi-chip-label">Contracts traded</div>
+    <div class="kalshi-chip-grid">
+        <div class="kalshi-side">
+            <div class="kalshi-side-name">{% if _kx_away and _kx_away.name is defined and _kx_away.name %}{{ _kx_away.name }}{% else %}{{ team_short(away_id) }}{% endif %}</div>
+            <div class="kalshi-side-pct kalshi-pct-a">{% if _kx_away and _kx_away.prob is defined and _kx_away.prob is not none %}{{ "%.1f"|format(_kx_away.prob) }}%{% else %}—{% endif %}</div>
+            <div class="kalshi-side-vol">Vol: {% if _kx_away and _kx_away.volume is defined and _kx_away.volume is not none %}{{ "{:,}".format(_kx_away.volume|int) }}{% else %}—{% endif %}</div>
+        </div>
+        <div class="kalshi-side">
+            <div class="kalshi-side-name">{% if _kx_home and _kx_home.name is defined and _kx_home.name %}{{ _kx_home.name }}{% else %}{{ team_short(home_id) }}{% endif %}</div>
+            <div class="kalshi-side-pct kalshi-pct-b">{% if _kx_home and _kx_home.prob is defined and _kx_home.prob is not none %}{{ "%.1f"|format(_kx_home.prob) }}%{% else %}—{% endif %}</div>
+            <div class="kalshi-side-vol">Vol: {% if _kx_home and _kx_home.volume is defined and _kx_home.volume is not none %}{{ "{:,}".format(_kx_home.volume|int) }}{% else %}—{% endif %}</div>
+        </div>
+        <div class="kalshi-stat">
+            <div class="kalshi-stat-label">Total Volume</div>
+            <div class="kalshi-stat-val">{% if _kx.volume is defined and _kx.volume is not none %}{{ "{:,}".format(_kx.volume|int) }}{% else %}—{% endif %}</div>
+            <div class="kalshi-stat-unit">contracts</div>
+        </div>
+        <div class="kalshi-stat">
+            <div class="kalshi-stat-label">Open Interest</div>
+            <div class="kalshi-stat-val">{% if _kx.open_interest is defined and _kx.open_interest is not none %}{{ "{:,}".format(_kx.open_interest|int) }}{% else %}—{% endif %}</div>
+            <div class="kalshi-stat-unit">contracts</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+</div>{# /.pick-v2 #}
+
+{% else %}
 <header class="pick-card-header">
     {% if sport == 'SOCCER' and card.league is defined and card.league %}
     <span class="league-badge">{{ card.league }}</span>
     {% else %}
     <span class="league-badge">{{ sport_info.icon if sport_info is defined else '' }} {{ sport_info.name if sport_info is defined else sport }}</span>
     {% endif %}
-    <span class="game-time">{% if card.game_time is defined and card.game_time %}{{ card.game_time }}{% elif is_final %}FINAL{% else %}Upcoming{% endif %}</span>
+    <span class="game-time">{% if is_final %}FINAL{% elif card.game_time is defined and card.game_time %}{{ card.game_time }}{% else %}Upcoming{% endif %}</span>
 </header>
 
 <div class="matchup-row">
@@ -250,14 +384,49 @@
 </div>
 {% endif %}
 
+{% if sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'SOCCER', 'TENNIS', 'UFC', 'WNBA', 'MLB'] and card.kalshi is defined and card.kalshi and not _paywall %}
+{% set _kx = card.kalshi %}
+{% set _kx_away = _kx.away if _kx.away is defined else none %}
+{% set _kx_home = _kx.home if _kx.home is defined else none %}
+<div class="kalshi-chip" data-kalshi="1">
+    <div class="kalshi-chip-head">
+        <div class="kalshi-chip-title">Kalshi Prediction Market</div>
+        <span class="kalshi-live">Live Market</span>
+    </div>
+    <div class="kalshi-chip-label">Contracts traded</div>
+    <div class="kalshi-chip-grid">
+        <div class="kalshi-side">
+            <div class="kalshi-side-name">{% if _kx_away and _kx_away.name is defined and _kx_away.name %}{{ _kx_away.name }}{% else %}{{ team_short(away_id) }}{% endif %}</div>
+            <div class="kalshi-side-pct kalshi-pct-a">{% if _kx_away and _kx_away.prob is defined and _kx_away.prob is not none %}{{ "%.1f"|format(_kx_away.prob) }}%{% else %}—{% endif %}</div>
+            <div class="kalshi-side-vol">Vol: {% if _kx_away and _kx_away.volume is defined and _kx_away.volume is not none %}{{ "{:,}".format(_kx_away.volume|int) }}{% else %}—{% endif %}</div>
+        </div>
+        <div class="kalshi-side">
+            <div class="kalshi-side-name">{% if _kx_home and _kx_home.name is defined and _kx_home.name %}{{ _kx_home.name }}{% else %}{{ team_short(home_id) }}{% endif %}</div>
+            <div class="kalshi-side-pct kalshi-pct-b">{% if _kx_home and _kx_home.prob is defined and _kx_home.prob is not none %}{{ "%.1f"|format(_kx_home.prob) }}%{% else %}—{% endif %}</div>
+            <div class="kalshi-side-vol">Vol: {% if _kx_home and _kx_home.volume is defined and _kx_home.volume is not none %}{{ "{:,}".format(_kx_home.volume|int) }}{% else %}—{% endif %}</div>
+        </div>
+        <div class="kalshi-stat">
+            <div class="kalshi-stat-label">Total Volume</div>
+            <div class="kalshi-stat-val">{% if _kx.volume is defined and _kx.volume is not none %}{{ "{:,}".format(_kx.volume|int) }}{% else %}—{% endif %}</div>
+            <div class="kalshi-stat-unit">contracts</div>
+        </div>
+        <div class="kalshi-stat">
+            <div class="kalshi-stat-label">Open Interest</div>
+            <div class="kalshi-stat-val">{% if _kx.open_interest is defined and _kx.open_interest is not none %}{{ "{:,}".format(_kx.open_interest|int) }}{% else %}—{% endif %}</div>
+            <div class="kalshi-stat-unit">contracts</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <div class="lines-strip">
-    {% if sport == 'SOCCER' or sport == 'NHL' or (is_results and sport == 'NFL') %}
+    {% if (sport == 'SOCCER' or sport == 'NHL' or (is_results and sport == 'NFL')) and not _paywall %}
     <div class="line-chip h2h-face-chip">
         <div class="line-chip-label">H2H Last 10</div>
         <div class="line-chip-val">{% if card.h2h_last10_total is defined and card.h2h_last10_total is not none %}{{ fmt_half(card.h2h_last10_total) }}{% if card.h2h_last10_games is defined and card.h2h_last10_games %} ({{ card.h2h_last10_games }} game{% if card.h2h_last10_games != 1 %}s{% endif %}){% endif %}{% elif card.h2h_last10_record is defined and card.h2h_last10_record %}{{ card.h2h_last10_record }}{% elif card.h2h_missing_reason is defined and card.h2h_missing_reason %}First meeting{% else %}—{% endif %}</div>
     </div>
     {% endif %}
-    {% if sport != 'TENNIS' and sport != 'MLB' and sport != 'NFL' and sport != 'NHL' and sport != 'WNBA' %}
+    {% if sport != 'TENNIS' and sport != 'MLB' and sport != 'NFL' and sport != 'NHL' and not _paywall %}
     <div class="line-chip">
         <div class="line-chip-label">{{ _book_spread_lbl }}</div>
         <div class="line-chip-val">{% if _disp_bs is not none %}{{ fmt_spread_line(_disp_bs, home_id, away_id, force_rl) }}{% elif _books_later %}N/A <button type="button" class="h2h-info-btn" title="{{ _books_na_tip }}" aria-label="{{ _books_na_tip }}">i</button>{% else %}—{% endif %}</div>
@@ -269,31 +438,32 @@
     {% endif %}
     {% set _edge = card.face_edge_pct if card.face_edge_pct is defined else none %}
     {% if _edge is none and card.edge_pct is defined %}{% set _edge = card.edge_pct %}{% endif %}
-    {% if _edge is not none and sport != 'WNBA' %}
+    {% if _edge is not none %}
     <div class="line-chip edge-chip {% if _edge > 0 %}pos{% elif _edge < 0 %}neg{% endif %}">
         <div class="line-chip-label">Edge</div>
         <div class="line-chip-val">{% if _edge > 0 %}+{% endif %}{{ "%.1f"|format(_edge) }}%</div>
     </div>
     {% endif %}
 </div>
+{% endif %}{# end NBA picks v2 vs shared face #}
 
 <footer class="card-footer">
-    <button type="button" class="view-details-btn" aria-expanded="{% if is_results %}false{% else %}true{% endif %}" aria-controls="{{ _details_id }}" onclick="togglePickDetails(this)">
-        {% if is_results %}More details{% else %}Less details{% endif %} <span class="chevron">▾</span>
+    <button type="button" class="view-details-btn" aria-expanded="true" aria-controls="{{ _details_id }}" onclick="togglePickDetails(this)">
+        Less details <span class="chevron">▾</span>
     </button>
 </footer>
 
-<div class="card-details" id="{{ _details_id }}"{% if is_results %} hidden{% endif %}>
+<div class="card-details" id="{{ _details_id }}">
     {% if is_premium %}
     {% if _show_odds_tbl and sport != 'TENNIS' %}
     <div class="odds-pricing-section">
-        <div class="odds-pricing-title">Odds &amp; Lines</div>
+        <div class="odds-pricing-title">{% if _picks_v2 %}Market &amp; Projections{% else %}Odds &amp; Lines{% endif %}</div>
         <table class="odds-pricing-table">
             <thead>
                 <tr>
-                    <th>Market</th>
-                    <th class="col-books">Books</th>
-                    <th class="col-pl">Prediction Lab</th>
+                    <th>{% if _picks_v2 %}Market Type{% else %}Market{% endif %}</th>
+                    <th class="col-books">{% if _picks_v2 %}Market{% else %}Books{% endif %}</th>
+                    <th class="col-pl">PredictionLab</th>
                     <th class="col-xs">XSharp</th>
                 </tr>
             </thead>
@@ -327,7 +497,25 @@
     {% endif %}
 
     <div class="pick-conf-bar">
+        {% if _picks_v2 %}
+        <div class="pick-conf-title-row">
+            <div class="pick-conf-title">Prediction Confidence (6-Model Consensus)</div>
+            {% set _favor_home = namespace(n=0) %}
+            {% set _favor_away = namespace(n=0) %}
+            {% for m in conf_models %}
+              {% if m.prob is not none %}
+                {% set _p = m.prob|float %}{% if _p <= 1 %}{% set _p = _p * 100 %}{% endif %}
+                {% if _p >= 50 %}{% set _favor_home.n = _favor_home.n + 1 %}{% else %}{% set _favor_away.n = _favor_away.n + 1 %}{% endif %}
+              {% endif %}
+            {% endfor %}
+            {% set _favor_n = _favor_home.n + _favor_away.n %}
+            {% if _favor_n %}
+            <span class="{{ _v2 }}-v2-favor-badge">{% if _favor_home.n >= _favor_away.n %}{{ _favor_home.n }}/{{ _favor_n }} Models Favor {{ team_short(home_id) }}{% else %}{{ _favor_away.n }}/{{ _favor_n }} Models Favor {{ team_short(away_id) }}{% endif %}</span>
+            {% endif %}
+        </div>
+        {% else %}
         <div class="pick-conf-title">Pick Confidence</div>
+        {% endif %}
         <div class="pick-conf-grid">
             {% for m in conf_models %}
             <div class="pc-box {% if m.key == 'consensus' %}consensus{% endif %}{% if is_results and m.correct == true %} correct{% elif is_results and m.correct == false %} wrong{% endif %}">
@@ -351,7 +539,7 @@
         {% if sport != 'TENNIS' and sport != 'UFC' and sport != 'GOLF' %}
         <div class="sf-item">
             <span class="sf-label">H2H Last 10</span>
-            {% if sport in ('WNBA',) and pl_last3_h2h is defined %}
+            {% if sport in ('NFL',) and pl_last3_h2h is defined %}
             {% set _l3 = pl_last3_h2h(sport, home_id, away_id, card.game_date if (card.game_date is defined and card.game_date) else (card.date if card.date is defined else '')) %}
             <span class="sf-val">{% if _l3 %}{{ fmt_half(_l3.total) }} · {{ fmt_spread_line(_l3.spread, team_short(home_id), team_short(away_id)) }}{% if _disp_xt is not none %} · Combined record: {{ _l3.totals|select('gt', _disp_xt|float)|list|length }}-{{ _l3.totals|select('lt', _disp_xt|float)|list|length }} Over{% endif %}{% else %}—{% endif %}</span>
             {% else %}
@@ -383,14 +571,14 @@
         {% if _ev_ml is not none or _ev_tot is not none %}
         <p class="ev-explain" style="grid-column:1/-1;margin:4px 0 0;font-size:0.74em;line-height:1.35;color:#475569;">EV is the expected profit on a $100 bet at the book price, using our model&#39;s chance for that side. Total EV prices the over/under at the standard -110. Positive EV means the book price is better than our model&#39;s odds.</p>
         {% endif %}
-        {% if is_results %}
+        {% if is_results and is_final %}
         <div class="sf-item">
             <span class="sf-label">Spread pick</span>
-            <span class="sf-val">{% if card.spread_pick_label %}{{ card.spread_pick_label }}{% elif card.spread_pick_reason is defined and card.spread_pick_reason %}{{ card.spread_pick_reason }}{% else %}—{% endif %}{% if card.spread_correct is not none %} <span class="{{ 'pick-ok' if card.spread_correct else 'pick-no' }}">{{ '✅' if card.spread_correct else '❌' }}</span>{% endif %}</span>
+            <span class="sf-val">{% if card.spread_pick_label %}{{ card.spread_pick_label }}{% elif card.spread_pick_reason is defined and card.spread_pick_reason %}{{ card.spread_pick_reason }}{% else %}—{% endif %}{% if card.spread_correct is defined and card.spread_correct is not none %} <span class="{{ 'pick-ok' if card.spread_correct else 'pick-no' }}">{{ '✅' if card.spread_correct else '❌' }}</span>{% endif %}</span>
         </div>
         <div class="sf-item">
             <span class="sf-label">Total pick</span>
-            <span class="sf-val">{% if card.total_pick_label %}{{ card.total_pick_label }}{% elif card.total_pick_reason is defined and card.total_pick_reason %}{{ card.total_pick_reason }}{% else %}—{% endif %}{% if card.total_correct is not none %} <span class="{{ 'pick-ok' if card.total_correct else 'pick-no' }}">{{ '✅' if card.total_correct else '❌' }}</span>{% endif %}</span>
+            <span class="sf-val">{% if card.total_pick_label %}{{ card.total_pick_label }}{% elif card.total_pick_reason is defined and card.total_pick_reason %}{{ card.total_pick_reason }}{% else %}—{% endif %}{% if card.total_correct is defined and card.total_correct is not none %} <span class="{{ 'pick-ok' if card.total_correct else 'pick-no' }}">{{ '✅' if card.total_correct else '❌' }}</span>{% endif %}</span>
         </div>
         <div class="sf-item">
             <span class="sf-label">Actual total</span>
@@ -399,6 +587,10 @@
         {% endif %}
     </div>
     {% else %}
+    {% set _ev_ml_pub = card.ml_ev if (card.ml_ev is defined and card.ml_ev is not none and bk_home is not none) else none %}
+    {% if _paywall and _ev_ml_pub is not none %}
+    <div class="odds-extras-footer"><div class="sf-item"><span class="sf-label">Moneyline EV</span><span class="sf-val" style="color:{% if _ev_ml_pub > 0 %}#15803d{% else %}#b91c1c{% endif %};font-weight:700;">{% if _ev_ml_pub > 0 %}+{% endif %}{{ "%.1f"|format(_ev_ml_pub) }}%</span></div></div>
+    {% endif %}
     <div class="odds-pricing-locked" style="padding:14px;font-size:0.84em;text-align:center;">🔒 Lines &amp; projections locked. <a href="/login">Log in</a> or <a href="/plans">unlock premium</a>.</div>
     {% endif %}
 </div>

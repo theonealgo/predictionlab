@@ -268,18 +268,21 @@ PUBLIC_CARD_CSS = """
 .pl-free-card .team-name{overflow-wrap:anywhere;font-weight:700;margin:6px 0}.pl-free-card .win-pct{font-size:24px;font-weight:800}
 .pl-free-card .model-tag{font-size:11px;color:#64748b}.pl-free-card .odds-pricing-locked{margin-top:16px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:13px;text-align:center}
 .pl-free-card .card-confidence,.pl-free-card .soccer-draw-row{text-align:center;margin-top:12px}
-.kalshi-chip{margin:10px 12px 12px;padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;font-size:13px}
-.kalshi-chip-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
-.kalshi-chip-title{font-size:13px;font-weight:800;color:#166534}
-.kalshi-live{flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:999px;padding:3px 8px}
-.kalshi-chip-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#15803d;margin-bottom:8px}
-.kalshi-chip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
-.kalshi-side-name,.kalshi-stat-label{font-size:11px;font-weight:700;color:#64748b;margin-bottom:2px}
-.kalshi-side-pct{font-size:1.45em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kalshi-chip{margin:12px 12px 14px;padding:0;overflow:hidden;border-radius:14px;background:rgba(236,253,245,.35);border:1px solid #a7f3d0;font-size:13px}
+.kalshi-chip-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:10px 14px;background:rgba(209,250,229,.85);border-bottom:1px solid #a7f3d0}
+.kalshi-chip-title{font-size:13px;font-weight:800;color:#14532d}
+.kalshi-live{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:#16a34a;border:none;border-radius:999px;padding:3px 10px}
+.kalshi-live::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff;flex:0 0 auto}
+.kalshi-chip-label{display:none}
+.kalshi-chip-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;align-items:stretch;background:#fff}
+.kalshi-side,.kalshi-stat{padding:14px 10px;text-align:center;border-right:1px solid rgba(167,243,208,.7)}
+.kalshi-stat:last-child{border-right:none}
+.kalshi-side-name,.kalshi-stat-label{font-size:11px;font-weight:700;color:#475569;margin-bottom:2px}
+.kalshi-side-pct{font-size:1.35em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:2px}
 .kalshi-pct-a{color:#059669}.kalshi-pct-b{color:#2563eb}
-.kalshi-side-vol,.kalshi-stat-unit{font-size:11px;color:#64748b;margin-top:2px;font-variant-numeric:tabular-nums}
-.kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
-@media (max-width:640px){.kalshi-chip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kalshi-side-vol,.kalshi-stat-unit{font-size:11px;color:#64748b;margin-top:3px;font-variant-numeric:tabular-nums;font-weight:500}
+.kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;margin-top:4px}
+@media (max-width:640px){.kalshi-chip-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.kalshi-side:nth-child(1),.kalshi-side:nth-child(2){border-bottom:1px solid rgba(167,243,208,.7)}.kalshi-side:nth-child(2),.kalshi-stat:nth-child(3){border-right:none}}
 """
 
 
@@ -415,18 +418,45 @@ def free_card(source, metadata=None, logged_in=False):
 
 
 def free_cards_payload(payload, logged_in=False):
-    # Local NBA testing: keep the real prediction-card HTML (incl. Kalshi module).
-    # Production free visitors still get the whitelist free_card face.
+    # Local testing: keep the real prediction-card HTML (pick-v2 + Kalshi) for every
+    # sport cards API. Production free visitors still get the whitelist free_card face.
     try:
         from flask import has_request_context, request
         host = ((request.host or "").split(":")[0].lower()
                 if has_request_context() else "")
         path = (request.path or "") if has_request_context() else ""
         local = host in ("127.0.0.1", "localhost")
-        nba_cards = bool(re.search(r"/nba-(?:picks|projections)/cards/?$", path, re.I))
+        # /api/web/sports/<slug>/cards — slug is e.g. nfl-picks, soccer-picks
+        kalshi_cards = bool(re.search(
+            r"/api/web/sports/[a-z0-9-]+/cards/?$", path, re.I
+        ))
+        _m = re.search(r"/api/web/sports/([a-z0-9]+)-", path, re.I)
+        sport_guess = (_m.group(1).upper() if _m else "") or (
+            payload.get("sport") if isinstance(payload, dict) else ""
+        ) or "NBA"
     except Exception:
-        local = nba_cards = False
-    if local and nba_cards:
+        local = kalshi_cards = False
+        sport_guess = "NBA"
+    # #region agent log
+    try:
+        import json as _json, time as _time
+        open("/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-dba948.log", "a").write(
+            _json.dumps({
+                "sessionId": "dba948", "runId": "post-fix", "hypothesisId": "H-paywall-local",
+                "location": "paywall.py:free_cards_payload",
+                "message": "free_cards_payload gate",
+                "data": {
+                    "local": local, "kalshi_cards": kalshi_cards, "path": path if "path" in dir() else None,
+                    "sport_guess": sport_guess, "pass_through": bool(local and kalshi_cards),
+                    "n_cards": len((payload or {}).get("cards") or []) if isinstance(payload, dict) else 0,
+                },
+                "timestamp": int(_time.time() * 1000),
+            }) + "\n"
+        )
+    except Exception:
+        pass
+    # #endregion
+    if local and kalshi_cards:
         cards = []
         for card in payload.get("cards") or []:
             if not isinstance(card, dict):
@@ -442,15 +472,27 @@ def free_cards_payload(payload, logged_in=False):
                 css = (css or "") + _CHIP_CSS
             except Exception:
                 css = (css or "") + "\n" + (
-                    ".kalshi-chip{margin:10px 12px 12px;padding:12px 14px;border-radius:12px;"
-                    "background:#f0fdf4;border:1px solid #bbf7d0}"
+                    ".kalshi-chip{margin:12px 12px 14px;padding:0;overflow:hidden;border-radius:14px;"
+                    "background:rgba(236,253,245,.35);border:1px solid #a7f3d0}"
+                    ".kalshi-chip-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#fff}"
                 )
+        # Ensure pick-v2 CSS is present when cards use the shared face.
+        if any(("pl-pick-v2" in (c.get("html") or "") or "nba-pick-v2" in (c.get("html") or "")
+                or "nhl-pick-v2" in (c.get("html") or "")) for c in cards):
+            if "pl-pick-v2" not in css and "nba-pick-v2" not in css and "nhl-pick-v2" not in css:
+                try:
+                    from pathlib import Path as _P
+                    _sheet = _P(__file__).resolve().parent / "static" / "css" / "pick-v2-cards.css"
+                    if _sheet.is_file():
+                        css = (css or "") + "\n" + _sheet.read_text()
+                except Exception:
+                    pass
         return {
             "cards": cards,
             "total": payload.get("total", len(cards)),
             "css": css or PUBLIC_CARD_CSS,
             "shareImage": payload.get("shareImage") or "",
-            "sport": payload.get("sport", "") or "NBA",
+            "sport": payload.get("sport", "") or sport_guess,
             **paging,
         }
     cards = [free_card(card.get("html") or "", card, logged_in)

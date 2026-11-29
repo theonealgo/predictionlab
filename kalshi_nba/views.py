@@ -61,7 +61,8 @@ def _board_view(sport: str, force: bool = False) -> dict:
         "games": games,
         "error": board.get("error"),
         "stale": bool(board.get("stale")),
-        "unsupported": bool(board.get("unsupported")) or sport not in SERIES_BY_SPORT,
+        "unsupported": bool(board.get("unsupported")) or sport not in SERIES_BY_SPORT
+            or sport == "CFL",  # series reserved; no open CFL game markets yet
         "sport": sport,
     }
 

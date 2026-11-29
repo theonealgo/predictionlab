@@ -2722,6 +2722,30 @@ def _nfl_layout(html: str) -> str:
     return html + _NFL_LAYOUT_CSS
 
 
+def _strip_nfl_favor_badges(html: str) -> str:
+    """Remove N/M Models Favor badges from NFL cards (owner: wrong 5/5 more often than right)."""
+    if not html or "Models Favor" not in html:
+        return html
+    html = re.sub(
+        r'<(?:span|div)\b[^>]*\b(?:pl|nba|nhl)-v2-favor-badge[^>]*>'
+        r'[^<]*Models Favor[^<]*'
+        r'</(?:span|div)>\s*',
+        "",
+        html,
+        flags=re.I,
+    )
+    # Collapse empty title-row wrappers left after badge removal.
+    html = re.sub(
+        r'<div class="pick-conf-title-row">\s*'
+        r'(<div class="pick-conf-title">[^<]*</div>)\s*'
+        r'</div>',
+        r"\1",
+        html,
+        flags=re.I,
+    )
+    return html
+
+
 def _align_nfl_efficiency_to_pl_spread(html: str) -> str:
     """Efficiency follows the Prediction Lab spread: the minus-spread team is its pick.
 
@@ -2785,6 +2809,7 @@ def apply_nfl_owner_fixes(html: str, path: str, view: str = "", market: str = ""
         from team_results_charts import _fill_efficiency_na
         html = _fill_efficiency_na(html, "NFL")
         html = _align_nfl_efficiency_to_pl_spread(html)
+        html = _strip_nfl_favor_badges(html)
         html = stamp_visible_model_attrs(html)
         html = _restore_nfl_stored_edge(html)
         html = _fill_nfl_future_edge_from_book(html)
@@ -4162,6 +4187,46 @@ def _mlb_offseason_clear_fake_cards(html: str) -> str:
     return html
 
 
+def _inject_offseason_season_start_notice(html: str, sport: str) -> str:
+    """Replace bare 'No predictions available' with season-start note from ESPN/calendar."""
+    if not html or "No predictions available for" not in html:
+        return html
+    if "is in the off-season" in html:
+        return html
+    sport_u = (sport or "").strip().upper()
+    if not sport_u:
+        return html
+    try:
+        from NHL77FINAL import SPORTS, _SPORT_RESULTS_SLUGS, _offseason_message
+    except Exception:
+        return html
+    msg = _offseason_message(sport_u)
+    if not msg:
+        return html
+    name = (SPORTS.get(sport_u) or {}).get("name") or sport_u
+    icon = (SPORTS.get(sport_u) or {}).get("icon") or ""
+    results_slug = _SPORT_RESULTS_SLUGS.get(sport_u, sport_u.lower() + "-results")
+    block = (
+        '<div class="pl-offseason-notice" style="text-align:center;padding:48px 20px;'
+        'max-width:560px;margin:0 auto;">'
+        f'<div style="font-size:2em;margin-bottom:12px;">{icon}</div>'
+        f'<div style="font-size:1.1em;font-weight:700;color:#0f172a;margin-bottom:8px;">'
+        f'{name} is in the off-season</div>'
+        f'<div style="color:#475569;font-size:0.92em;line-height:1.65;margin-bottom:20px;">'
+        f'{msg}</div>'
+        f'<a href="/{results_slug}" style="display:inline-block;background:#00529B;color:#fff;'
+        'font-weight:700;padding:10px 22px;border-radius:8px;text-decoration:none;font-size:0.9em;">'
+        "View last season's results →</a></div>"
+    )
+    return re.sub(
+        r'<div class="no-data">\s*No predictions available for [^<]*</div>',
+        block,
+        html,
+        count=1,
+        flags=re.I,
+    )
+
+
 def repair_picks_html(html: str, sport: str) -> str:
     if not html:
         return html
@@ -4180,6 +4245,7 @@ def repair_picks_html(html: str, sport: str) -> str:
         html = fill_ncaaf_edge_from_spread(html)
     if sport_u == "MLB":
         html = _mlb_offseason_clear_fake_cards(html)
+    html = _inject_offseason_season_start_notice(html, sport_u)
     if sport_u in ("NCAAB", "NCAAW", "NFL", "NHL", "NCAAF", "CFL", "MLB", "NBA", "WNBA"):
         try:
             from team_results_charts import apply_team_picks_h2h

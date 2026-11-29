@@ -25,4 +25,6 @@ Owner 2026-10-30: a finished game on the picks page shows its date and FINAL sco
 
 Owner 2026-11-02: checker had no fails for CFL. Miss closed — locked. Do not edit CFL while fixing other sports.
 
+Owner 2026-11-29: shared pick-v2 card UI on CFL picks; no Kalshi game markets open (no book-style Kalshi chip). Miss closed — locked.
+
 Do not put lock text on user-facing HTML.

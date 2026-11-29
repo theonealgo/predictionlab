@@ -455,7 +455,9 @@ def _ensure_live_share_image(payload, slug):
         return payload
 
 
-_CARD_SHEETS = ('mlb-pick-cards.css',)
+_CARD_SHEETS = (
+    'mlb-pick-cards.css', 'nba-pick-cards.css', 'nhl-pick-cards.css', 'pick-v2-cards.css',
+)
 
 
 def _card_styles(html, app=None):
@@ -1057,12 +1059,12 @@ def _build_cards(slug, tier, app, host, cookie, offset=0, limit=None):
                           'shareImage': _share_image(html) if _share_images_enabled() else '',
                           'offset': offset,
                           'nextOffset': next_offset, 'hasMore': next_offset is not None})
-    if sport == 'NBA':
-        try:
-            from kalshi_nba import enrich_nba_cards_payload
-            payload = enrich_nba_cards_payload(payload)
-        except Exception:
-            logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
+    try:
+        from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
+        if sport in KALSHI_CARD_SPORTS:
+            payload = enrich_sport_cards_payload(payload, sport=sport)
+    except Exception:
+        logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
     return payload
 
 def _cards_file(slug, tier):
@@ -1096,6 +1098,15 @@ def _usable_cards(payload):
     return 'cards' in payload and payload.get('total') == 0
 
 
+def _payload_has_pick_v2(payload) -> bool:
+    """True when any card carries the pick-v2 face (pl / nba / nhl)."""
+    for card in (payload or {}).get('cards') or []:
+        html = (card or {}).get('html') or ''
+        if 'pl-pick-v2' in html or 'nba-pick-v2' in html or 'nhl-pick-v2' in html:
+            return True
+    return False
+
+
 def _saved_cards(slug, tier):
     saved = _CARDS.get((slug, tier))
     path = _cards_file(slug, tier)
@@ -1122,15 +1133,33 @@ def _saved_cards(slug, tier):
             payload = _read_cards_file(candidate)
             if not _usable_cards(payload):
                 continue
-            # Stamp "now" so a restart still serves multi-day-old disk feeds immediately
-            # (stale-while-revalidate); the warmer owns rebuilds.
-            # Use max(now, mtime) so a just-written file is not treated as newer than memory.
+            # Stamp with the file mtime so an external rebuild (newer mtime) always
+            # replaces memory. Do not stamp with time.time() — that blocked disk updates.
             try:
-                stamp = max(time.time(), candidate.stat().st_mtime)
+                stamp = candidate.stat().st_mtime
             except OSError:
                 stamp = time.time()
             saved = (stamp, payload)
             _CARDS[(slug, tier)] = saved
+            # #region agent log
+            try:
+                import json as _json
+                open("/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-dba948.log", "a").write(
+                    _json.dumps({
+                        "sessionId": "dba948", "runId": "post-fix", "hypothesisId": "H-mtime",
+                        "location": "web_api.py:_saved_cards",
+                        "message": "loaded cards from disk",
+                        "data": {
+                            "slug": slug, "tier": tier, "stamp": stamp,
+                            "pick_v2": _payload_has_pick_v2(payload),
+                            "n": len(payload.get("cards") or []),
+                        },
+                        "timestamp": int(time.time() * 1000),
+                    }) + "\n"
+                )
+            except Exception:
+                pass
+            # #endregion
             return saved
     except (OSError, ValueError, TypeError):
         return None
@@ -1253,6 +1282,14 @@ def _save_cards(slug, tier, payload, allow_empty=False):
             '[web cards] refusing to save locked member feed for %s', slug,
         )
         return
+    # Never replace a pick-v2 feed with a classic-face rebuild (stale process / old templates).
+    if slug.endswith('-picks') and payload.get('cards') and not _payload_has_pick_v2(payload):
+        existing = _CARDS.get((slug, tier)) or _saved_cards(slug, tier)
+        if existing and _payload_has_pick_v2(existing[1]):
+            logging.getLogger(__name__).warning(
+                '[web cards] refusing to overwrite pick-v2 feed with classic cards for %s', slug,
+            )
+            return
     # Never replace a feed that already has upcoming cards with a past-only rebuild.
     if slug.endswith('-picks') and payload.get('cards') and not _feed_has_upcoming(payload):
         existing = _CARDS.get((slug, tier)) or _saved_cards(slug, tier)
@@ -1819,12 +1856,13 @@ def api_cards(slug):
                 offset=0, nextOffset=None, hasMore=False,
                 building=False, refreshing=False,
             )
-            if _sport_for(slug) == 'NBA':
-                try:
-                    from kalshi_nba import enrich_nba_cards_payload
-                    payload = enrich_nba_cards_payload(payload)
-                except Exception:
-                    logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
+            _kalshi_sport = _sport_for(slug)
+            try:
+                from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
+                if _kalshi_sport in KALSHI_CARD_SPORTS:
+                    payload = enrich_sport_cards_payload(payload, sport=_kalshi_sport)
+            except Exception:
+                logging.getLogger(__name__).exception('%s Kalshi card enrich failed', _kalshi_sport)
             response = jsonify(payload)
             response.headers['Cache-Control'] = 'private, max-age=30'
             response.vary.add('Cookie')
@@ -1863,12 +1901,12 @@ def api_cards(slug):
                         pass
         if sport == 'NCAAW':
             payload = _stamp_ncaaw_unavailable_odds(payload)
-        if sport == 'NBA':
-            try:
-                from kalshi_nba import enrich_nba_cards_payload
-                payload = enrich_nba_cards_payload(payload)
-            except Exception:
-                logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
+        try:
+            from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
+            if sport in KALSHI_CARD_SPORTS:
+                payload = enrich_sport_cards_payload(payload, sport=sport)
+        except Exception:
+            logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
         response = jsonify(payload)
         response.status_code = status
         response.headers['Cache-Control'] = 'private, no-store'
@@ -1928,12 +1966,12 @@ def api_cards(slug):
                 _save_cards(slug, tier, payload)
             except Exception:
                 pass
-    if sport == 'NBA':
-        try:
-            from kalshi_nba import enrich_nba_cards_payload
-            payload = enrich_nba_cards_payload(payload)
-        except Exception:
-            logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
+    try:
+        from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
+        if sport in KALSHI_CARD_SPORTS:
+            payload = enrich_sport_cards_payload(payload, sport=sport)
+    except Exception:
+        logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
     limit = request.args.get('limit', type=int)
     if limit:
         payload = dict(payload, cards=payload['cards'][:limit])

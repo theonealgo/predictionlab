@@ -1,4 +1,4 @@
-"""Parse Kalshi game event / market tickers (NBA and other KX*GAME series)."""
+"""Parse Kalshi game event / market tickers (KX*GAME / MATCH / FIGHT series)."""
 from __future__ import annotations
 
 import re
@@ -7,15 +7,11 @@ from typing import Optional
 
 from .teams import TEAMS, label
 
-# KXNBAGAME-26NOV28PHIHOU  or  KXNFLGAME-… or market …-PHI
-_EVENT_RE = re.compile(
+
+# Date + team-pair blob (codes may be 2–5 letters for college / fighters).
+_BODY_RE = re.compile(
     r"^KX[A-Z0-9]+-"
-    r"(?P<yy>\d{2})(?P<mon>[A-Z]{3})(?P<dd>\d{2})(?P<a>[A-Z]{2,3})(?P<b>[A-Z]{2,3})$"
-)
-_MARKET_RE = re.compile(
-    r"^KX[A-Z0-9]+-"
-    r"(?P<yy>\d{2})(?P<mon>[A-Z]{3})(?P<dd>\d{2})"
-    r"(?P<a>[A-Z]{2,3})(?P<b>[A-Z]{2,3})-(?P<code>[A-Z]{2,3})$"
+    r"(?P<yy>\d{2})(?P<mon>[A-Z]{3})(?P<dd>\d{2})(?P<pair>[A-Z0-9]+)$"
 )
 _PREFIX_RE = re.compile(r"^(KX[A-Z0-9]+)-")
 
@@ -25,10 +21,27 @@ _MON = {
 }
 
 
-def _split_pair(blob: str) -> Optional[tuple[str, str]]:
-    """Prefer known 3-letter codes, then 2+3 / 3+2."""
-    blob = blob.upper()
-    for n in (3, 2):
+def _split_pair(blob: str, known_codes: set[str] | None = None) -> Optional[tuple[str, str]]:
+    """Split concatenated away+home codes. Prefer known market suffixes when given."""
+    blob = (blob or "").upper()
+    if not blob or len(blob) < 4:
+        return None
+    known = {c.upper() for c in (known_codes or set()) if c and c.isalpha()}
+    # Exact two known codes covering the blob (any order of lengths).
+    if known:
+        for a in sorted(known, key=len, reverse=True):
+            if blob.startswith(a):
+                b = blob[len(a):]
+                if b in known and a != b:
+                    return a, b
+            if blob.endswith(a):
+                b = blob[: -len(a)]
+                if b in known and a != b:
+                    return b, a
+    # Prefer known TEAMS dictionary (NBA / NHL boards).
+    for n in (3, 2, 4, 5):
+        if len(blob) < n + 2:
+            continue
         a, rest = blob[:n], blob[n:]
         if a in TEAMS and rest in TEAMS:
             return a, rest
@@ -36,39 +49,29 @@ def _split_pair(blob: str) -> Optional[tuple[str, str]]:
         a, b = blob[:i], blob[i:]
         if a in TEAMS and b in TEAMS:
             return a, b
-    # Unknown codes (NFL etc.): accept 2+2 / 3+3 / 2+3 / 3+2 splits.
-    for i in (2, 3):
-        if len(blob) >= i + 2:
-            a, b = blob[:i], blob[i:]
-            if 2 <= len(b) <= 3 and a.isalpha() and b.isalpha():
-                return a, b
+    # Unknown codes: accept 2–5 letter splits.
+    for i in range(2, min(6, len(blob) - 1)):
+        a, b = blob[:i], blob[i:]
+        if 2 <= len(b) <= 5 and a.isalpha() and b.isalpha():
+            return a, b
     return None
 
 
-def parse_event_ticker(event_ticker: str) -> Optional[dict]:
+def parse_event_ticker(
+    event_ticker: str,
+    known_codes: set[str] | None = None,
+) -> Optional[dict]:
     raw = (event_ticker or "").upper()
-    m = _EVENT_RE.match(raw)
+    m = _BODY_RE.match(raw)
     if not m:
-        pref = _PREFIX_RE.match(raw)
-        if not pref:
-            return None
-        body = raw[len(pref.group(0)):]
-        if len(body) < 9:
-            return None
-        yy, mon, dd, pair = body[:2], body[2:5], body[5:7], body[7:]
-        teams = _split_pair(pair)
-        if not teams or mon not in _MON:
-            return None
-        away, home = teams
-    else:
-        yy, mon, dd = m.group("yy"), m.group("mon"), m.group("dd")
-        away, home = m.group("a"), m.group("b")
-        if away not in TEAMS or home not in TEAMS:
-            teams = _split_pair(away + home)
-            if teams:
-                away, home = teams
-        if mon not in _MON:
-            return None
+        return None
+    yy, mon, dd, pair = m.group("yy"), m.group("mon"), m.group("dd"), m.group("pair")
+    if mon not in _MON:
+        return None
+    teams = _split_pair(pair, known_codes=known_codes)
+    if not teams:
+        return None
+    away, home = teams
     try:
         game_date = datetime(2000 + int(yy), _MON[mon], int(dd)).date().isoformat()
     except ValueError:
@@ -84,17 +87,16 @@ def parse_event_ticker(event_ticker: str) -> Optional[dict]:
     }
 
 
-def parse_market_ticker(ticker: str) -> Optional[dict]:
-    m = _MARKET_RE.match((ticker or "").upper())
-    if not m:
+def parse_market_ticker(ticker: str, known_codes: set[str] | None = None) -> Optional[dict]:
+    raw = (ticker or "").upper()
+    if "-" not in raw:
         return None
-    pref = _PREFIX_RE.match((ticker or "").upper())
-    series = pref.group(1) if pref else "KXNBAGAME"
-    event = f"{series}-{m.group('yy')}{m.group('mon')}{m.group('dd')}{m.group('a')}{m.group('b')}"
-    base = parse_event_ticker(event)
+    series_event, code = raw.rsplit("-", 1)
+    if not code.isalpha() or len(code) < 2:
+        return None
+    base = parse_event_ticker(series_event, known_codes=known_codes or {code})
     if not base:
         return None
-    code = m.group("code")
     base["market_ticker"] = ticker
     base["team_code"] = code
     base["team_name"] = label(code) if code in TEAMS else code

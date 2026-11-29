@@ -15,7 +15,8 @@ _ALIAS_PAGES = {
     "/how-our-models-work": "/what-are-ai-sports-betting-picks",
     "/our-model-vs-market": "/our-model-vs-sportsbooks",
     "/all-sports-projections": "/all-sports-picks",
-    "/ladder": "/ladder-picks",
+    # /ladder is canonical (site_words RENAMED maps /ladder-picks → /ladder).
+    # Do NOT alias /ladder → /ladder-picks here — that 301 looped with PublicPaths.
 }
 # Paths where LandingCopyMiddleware rewrites words (alias + underlying).
 _LANDING_PATHS = frozenset({

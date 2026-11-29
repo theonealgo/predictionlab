@@ -10,11 +10,24 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from .client import SERIES_BY_SPORT, exchange_status, fetch_game_markets
+from .client import SERIES_BY_SPORT, exchange_status, fetch_sport_markets, series_list_for
 from .parse import mid_prob, parse_event_ticker
 from .teams import TEAMS, label
+from . import nhl_teams
 
 logger = logging.getLogger("kalshi_nba")
+
+# Sports that get Kalshi chips stamped onto React / web_cards feeds.
+# Golf is volume-board only (tournament series, not pick cards). CFL has no open series yet.
+KALSHI_CARD_SPORTS = frozenset({
+    "NBA", "NHL", "NCAAB", "NCAAW", "NFL", "NCAAF",
+    "SOCCER", "TENNIS", "UFC", "WNBA", "MLB",
+})
+
+# Team-sport picks that use the shared pl-pick-v2 card face (NBA/NHL keep their own CSS).
+PICK_V2_SPORTS = frozenset({
+    "NBA", "NHL", "NCAAB", "NCAAW", "NFL", "NCAAF", "CFL", "WNBA", "MLB",
+})
 
 _ROOT = Path(__file__).resolve().parents[1]
 _CACHE_DIR = _ROOT / ".cache"
@@ -38,7 +51,14 @@ def build_games(markets: list[dict]) -> list[dict]:
 
     games = []
     for et, rows in by_event.items():
-        meta = parse_event_ticker(et)
+        known = {
+            (m.get("ticker") or "").rsplit("-", 1)[-1].upper()
+            for m in rows
+            if (m.get("ticker") or "").count("-") >= 1
+        }
+        # Tie / draw outcome is not a team code for pairing.
+        known.discard("TIE")
+        meta = parse_event_ticker(et, known_codes=known)
         if not meta:
             continue
         sides = []
@@ -60,8 +80,14 @@ def build_games(markets: list[dict]) -> list[dict]:
                 "volume": round(v, 2),
                 "open_interest": round(o, 2),
             })
+        # Prefer named team sides for matchup labels when codes are opaque.
+        team_sides = [s for s in sides if (s.get("code") or "").upper() != "TIE"]
+        if len(team_sides) >= 2:
+            meta["away_name"] = team_sides[0].get("name") or meta.get("away_name")
+            meta["home_name"] = team_sides[1].get("name") or meta.get("home_name")
+            meta["matchup"] = f"{meta['away_name']} @ {meta['home_name']}"
         sides.sort(key=lambda s: (-(s["prob"] or 0), s["code"]))
-        favorite = sides[0] if sides else None
+        favorite = next((s for s in sides if (s.get("code") or "").upper() != "TIE"), None)
         games.append({
             **meta,
             "volume": round(vol, 2),
@@ -80,10 +106,48 @@ def _cache_path(sport: str) -> Path:
     return _CACHE_DIR / f"betting_volume_{sport.lower()}.json"
 
 
+
+def build_golf_futures(markets: list[dict]) -> list[dict]:
+    """Tournament winner markets (KXPGATOUR) — not game matchups."""
+    out = []
+    for m in markets:
+        ticker = m.get("ticker") or ""
+        name = m.get("yes_sub_title") or m.get("title") or ticker
+        p = mid_prob(m.get("yes_bid_dollars"), m.get("yes_ask_dollars"), m.get("last_price_dollars"))
+        v = _f(m.get("volume_fp"))
+        o = _f(m.get("open_interest_fp"))
+        out.append({
+            "event_ticker": m.get("event_ticker") or ticker.rsplit("-", 1)[0],
+            "game_date": "",
+            "away_code": "",
+            "home_code": (ticker.rsplit("-", 1)[-1] if "-" in ticker else ""),
+            "away_name": "",
+            "home_name": name,
+            "matchup": name,
+            "volume": round(v, 2),
+            "volume_24h": round(_f(m.get("volume_24h_fp")), 2),
+            "open_interest": round(o, 2),
+            "sides": [{
+                "code": ticker.rsplit("-", 1)[-1] if "-" in ticker else "",
+                "name": name,
+                "ticker": ticker,
+                "prob": round(p * 100, 1) if p is not None else None,
+                "volume": round(v, 2),
+                "open_interest": round(o, 2),
+            }],
+            "favorite": name,
+            "favorite_prob": round(p * 100, 1) if p is not None else None,
+            "close_time": m.get("close_time"),
+            "futures": True,
+        })
+    out.sort(key=lambda g: (-g["volume"], -g["open_interest"], g["matchup"]))
+    return out
+
+
 def fetch_fresh_board(sport: str = "NBA") -> dict[str, Any]:
     sport = (sport or "NBA").upper()
-    series = SERIES_BY_SPORT.get(sport)
-    if not series:
+    series_list = series_list_for(sport)
+    if not series_list:
         return {
             "fetched_at": datetime.now(timezone.utc).isoformat(),
             "sport": sport,
@@ -95,12 +159,15 @@ def fetch_fresh_board(sport: str = "NBA") -> dict[str, Any]:
             "unsupported": True,
         }
     status = exchange_status()
-    markets = fetch_game_markets(series, status="open")
+    markets = fetch_sport_markets(sport, status="open")
     games = build_games(markets)
+    if sport == "GOLF" and not games and markets:
+        games = build_golf_futures(markets)
     return {
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "sport": sport,
-        "series": series,
+        "series": series_list[0],
+        "series_list": series_list,
         "exchange": {
             "exchange_active": status.get("exchange_active"),
             "trading_active": status.get("trading_active"),
@@ -175,10 +242,13 @@ def _norm_token(value: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
 
 
-def _aliases(code: str) -> set[str]:
+def _aliases(code: str, sport: str = "NBA") -> set[str]:
+    sport = (sport or "NBA").upper()
+    if sport == "NHL":
+        return nhl_teams.aliases(code)
     row = TEAMS.get(code.upper()) or {}
     out = {_norm_token(code), _norm_token(row.get("abbr") or ""), _norm_token(row.get("name") or "")}
-    # Common PL / ESPN forms
+    # Common PL / ESPN forms (NBA + NFL city short names).
     extras = {
         "GSW": {"GS", "GOLDENSTATE", "WARRIORS"},
         "NOP": {"NO", "NEWORLEANS", "PELICANS"},
@@ -188,31 +258,68 @@ def _aliases(code: str) -> set[str]:
         "WAS": {"WSH", "WASHINGTON", "WIZARDS"},
         "LAC": {"CLIPPERS", "LACCLIPPERS"},
         "LAL": {"LAKERS", "LALAKERS"},
-        "PHI": {"PHILADELPHIA", "76ERS", "SIXERS"},
+        "PHI": {"PHILADELPHIA", "76ERS", "SIXERS", "EAGLES"},
         "BKN": {"BROOKLYN", "NETS"},
         "CHA": {"CHARLOTTE", "HORNETS"},
+        "DAL": {"DALLAS", "COWBOYS", "MAVERICKS"},
+        "SEA": {"SEATTLE", "SEAHAWKS", "KRAKEN"},
+        "PIT": {"PITTSBURGH", "STEELERS", "PENGUINS"},
+        "HOU": {"HOUSTON", "TEXANS", "ROCKETS"},
+        "KC": {"KANSASCITY", "CHIEFS"},
+        "SF": {"SANFRANCISCO", "49ERS", "NINERS"},
+        "TB": {"TAMPA", "TAMPABAY", "BUCCANEERS", "BUCS"},
+        "GB": {"GREENBAY", "PACKERS"},
+        "NE": {"NEENGLAND", "NEWENGLAND", "PATRIOTS"},
+        "NO": {"NEWORLEANS", "SAINTS"},
+        "LV": {"LASVEGAS", "RAIDERS"},
+        "LAR": {"LOSANGELES", "RAMS", "LA"},
+        "WSH": {"WASHINGTON", "COMMANDERS"},
+        "JAX": {"JACKSONVILLE", "JAGUARS"},
     }.get(code.upper(), set())
     out |= {_norm_token(x) for x in extras}
     return {x for x in out if x}
 
 
-def _side_for(game: dict, team_token: str) -> Optional[dict]:
+def _side_for(game: dict, team_token: str, sport: str = "NBA") -> Optional[dict]:
     token = _norm_token(team_token)
     if not token:
         return None
+    # College / long names: also try dropping the last word (mascot) and first word.
+    raw_words = [w for w in re.findall(r"[A-Za-z0-9]+", str(team_token or "")) if w]
+    alt_tokens = {token}
+    if len(raw_words) >= 2:
+        alt_tokens.add(_norm_token(" ".join(raw_words[:-1])))  # drop mascot
+        alt_tokens.add(_norm_token(raw_words[0]))
+        if len(raw_words) >= 3:
+            alt_tokens.add(_norm_token(" ".join(raw_words[:2])))
+    alt_tokens = {t for t in alt_tokens if t and len(t) >= 3}
     for side in game.get("sides") or []:
         code = side.get("code") or ""
-        if token in _aliases(code) or _norm_token(side.get("name") or "") == token:
-            return side
-        # substring: "PHI" inside "PHI76ERS" / "Philadelphia"
-        for alias in _aliases(code):
-            if alias and (alias in token or token in alias):
+        if (code or "").upper() == "TIE":
+            continue
+        aliases = _aliases(code, sport)
+        side_name = _norm_token(side.get("name") or "")
+        if side_name:
+            aliases = set(aliases) | {side_name}
+        for cand in alt_tokens:
+            if cand in aliases or side_name == cand:
                 return side
+            for alias in aliases:
+                if alias and len(alias) >= 3 and (alias in cand or cand in alias):
+                    return side
     return None
 
 
-def match_game(away: str, home: str, game_date: str = "", board: Optional[dict] = None) -> Optional[dict]:
-    payload = board or get_board(sport="NBA")
+def match_game(
+    away: str,
+    home: str,
+    game_date: str = "",
+    board: Optional[dict] = None,
+    *,
+    sport: str = "NBA",
+) -> Optional[dict]:
+    sport = (sport or "NBA").upper()
+    payload = board or get_board(sport=sport)
     day = (game_date or "")[:10]
     candidates = [
         g for g in (payload.get("games") or [])
@@ -220,8 +327,8 @@ def match_game(away: str, home: str, game_date: str = "", board: Optional[dict] 
     ] or list(payload.get("games") or [])
     away_n, home_n = _norm_token(away), _norm_token(home)
     for g in candidates:
-        a = _side_for(g, away) or _side_for(g, away_n)
-        h = _side_for(g, home) or _side_for(g, home_n)
+        a = _side_for(g, away, sport) or _side_for(g, away_n, sport)
+        h = _side_for(g, home, sport) or _side_for(g, home_n, sport)
         if a and h and a.get("code") != h.get("code"):
             return {
                 "event_ticker": g.get("event_ticker"),
@@ -247,18 +354,23 @@ def match_game(away: str, home: str, game_date: str = "", board: Optional[dict] 
 
 def attach_kalshi_to_nba_card(card: dict) -> dict:
     """Mutate an NBA prediction card with a kalshi block when a market matches."""
+    return attach_kalshi_to_card(card, sport="NBA")
+
+
+def attach_kalshi_to_card(card: dict, *, sport: str = "NBA") -> dict:
+    """Mutate a prediction card with a kalshi block when a market matches."""
     if not isinstance(card, dict):
         return card
     away = card.get("away_team_id") or card.get("away") or ""
     home = card.get("home_team_id") or card.get("home") or ""
     day = (card.get("game_date") or card.get("date") or "")[:10]
-    matched = match_game(str(away), str(home), day)
+    matched = match_game(str(away), str(home), day, sport=sport)
     if matched:
         card["kalshi"] = matched
     return card
 
-
 def fmt_vol(n) -> str:
+    """Compact volume for tight UI (K/M). Prefer fmt_vol_commas for the mock card chip."""
     try:
         n = float(n)
     except (TypeError, ValueError):
@@ -267,6 +379,15 @@ def fmt_vol(n) -> str:
         return f"{n / 1e6:.2f}M"
     if n >= 1e3:
         return f"{n / 1e3:.1f}K"
+    return f"{int(round(n)):,}"
+
+
+def fmt_vol_commas(n) -> str:
+    """Full contract counts with commas — matches the redesign sample."""
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return "—"
     return f"{int(round(n)):,}"
 
 
@@ -291,21 +412,21 @@ def _chip_html(matched: dict) -> str:
         f'<div class="kalshi-side">'
         f'<div class="kalshi-side-name">{side_name(away, "Away")}</div>'
         f'<div class="kalshi-side-pct kalshi-pct-a">{pct(away)}</div>'
-        f'<div class="kalshi-side-vol">Vol: {fmt_vol(away.get("volume"))}</div>'
+        f'<div class="kalshi-side-vol">Vol: {fmt_vol_commas(away.get("volume"))}</div>'
         "</div>"
         f'<div class="kalshi-side">'
         f'<div class="kalshi-side-name">{side_name(home, "Home")}</div>'
         f'<div class="kalshi-side-pct kalshi-pct-b">{pct(home)}</div>'
-        f'<div class="kalshi-side-vol">Vol: {fmt_vol(home.get("volume"))}</div>'
+        f'<div class="kalshi-side-vol">Vol: {fmt_vol_commas(home.get("volume"))}</div>'
         "</div>"
         '<div class="kalshi-stat">'
         '<div class="kalshi-stat-label">Total Volume</div>'
-        f'<div class="kalshi-stat-val">{fmt_vol(matched.get("volume"))}</div>'
+        f'<div class="kalshi-stat-val">{fmt_vol_commas(matched.get("volume"))}</div>'
         '<div class="kalshi-stat-unit">contracts</div>'
         "</div>"
         '<div class="kalshi-stat">'
         '<div class="kalshi-stat-label">Open Interest</div>'
-        f'<div class="kalshi-stat-val">{fmt_vol(matched.get("open_interest"))}</div>'
+        f'<div class="kalshi-stat-val">{fmt_vol_commas(matched.get("open_interest"))}</div>'
         '<div class="kalshi-stat-unit">contracts</div>'
         "</div>"
         "</div>"
@@ -323,19 +444,23 @@ def _escape_html(value: str) -> str:
 
 
 # Shared rules (also mirrored into paywall PUBLIC_CARD_CSS for free React cards).
+# Must include display:grid — React card CSS may only ship nba-v2 overrides otherwise.
 KALSHI_CHIP_CSS_RULES = """
-.kalshi-chip{margin:10px 12px 12px;padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;font-size:13px}
-.kalshi-chip-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
-.kalshi-chip-title{font-size:13px;font-weight:800;color:#166534}
-.kalshi-live{flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:999px;padding:3px 8px}
-.kalshi-chip-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#15803d;margin-bottom:8px}
-.kalshi-chip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
-.kalshi-side-name,.kalshi-stat-label{font-size:11px;font-weight:700;color:#64748b;margin-bottom:2px}
-.kalshi-side-pct{font-size:1.45em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kalshi-chip{margin:12px 12px 14px;padding:0;overflow:hidden;border-radius:14px;background:rgba(236,253,245,.35);border:1px solid #a7f3d0;font-size:13px}
+.kalshi-chip-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:10px 14px;background:rgba(209,250,229,.85);border-bottom:1px solid #a7f3d0}
+.kalshi-chip-title{font-size:13px;font-weight:800;color:#14532d}
+.kalshi-live{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:#16a34a;border:none;border-radius:999px;padding:3px 10px}
+.kalshi-live::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff;flex:0 0 auto}
+.kalshi-chip-label{display:none}
+.kalshi-chip-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;align-items:stretch;background:#fff}
+.kalshi-side,.kalshi-stat{padding:14px 10px;text-align:center;border-right:1px solid rgba(167,243,208,.7)}
+.kalshi-stat:last-child{border-right:none}
+.kalshi-side-name,.kalshi-stat-label{font-size:11px;font-weight:700;color:#475569;margin-bottom:2px}
+.kalshi-side-pct{font-size:1.35em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:2px}
 .kalshi-pct-a{color:#059669}.kalshi-pct-b{color:#2563eb}
-.kalshi-side-vol,.kalshi-stat-unit{font-size:11px;color:#64748b;margin-top:2px;font-variant-numeric:tabular-nums}
-.kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
-@media (max-width:640px){.kalshi-chip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kalshi-side-vol,.kalshi-stat-unit{font-size:11px;color:#64748b;margin-top:3px;font-variant-numeric:tabular-nums;font-weight:500}
+.kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;margin-top:4px}
+@media (max-width:640px){.kalshi-chip-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.kalshi-side:nth-child(1),.kalshi-side:nth-child(2){border-bottom:1px solid rgba(167,243,208,.7)}.kalshi-side:nth-child(2),.kalshi-stat:nth-child(3){border-right:none}}
 """.strip()
 
 
@@ -400,11 +525,13 @@ def inject_kalshi_chip_into_card_html(
     date: str = "",
     board: Optional[dict] = None,
     refresh: bool = True,
+    sport: str = "NBA",
 ) -> str:
-    """Add or refresh the Contracts traded chip on one React/web_cards NBA card fragment."""
+    """Add or refresh the Kalshi chip on one React/web_cards card fragment."""
     if not html:
         return html
-    payload = board or get_board(sport="NBA")
+    sport = (sport or "NBA").upper()
+    payload = board or get_board(sport=sport)
     if not (payload.get("games") or []):
         # Still rename any stale label baked into saved HTML.
         return html.replace("Exchange volume", "Contracts traded") if "Exchange volume" in html else html
@@ -420,7 +547,7 @@ def inject_kalshi_chip_into_card_html(
     if not day:
         day_m = re.search(r'data-date="([^"]+)"', html, flags=re.I)
         day = (day_m.group(1) if day_m else "")[:10]
-    matched = match_game(a, h, day, board=payload)
+    matched = match_game(a, h, day, board=payload, sport=sport)
     if not matched:
         # No market match — keep card UI, only fix stale label if a chip was left over.
         return html.replace("Exchange volume", "Contracts traded") if "Exchange volume" in html else html
@@ -431,13 +558,24 @@ def inject_kalshi_chip_into_card_html(
 
 
 def enrich_nba_cards_payload(payload: dict) -> dict:
-    """Stamp / refresh Kalshi Contracts traded chips on every matching NBA card."""
+    """Stamp / refresh Kalshi chips on every matching NBA card."""
+    return enrich_sport_cards_payload(payload, sport="NBA")
+
+
+def enrich_nhl_cards_payload(payload: dict) -> dict:
+    """Stamp / refresh Kalshi chips on every matching NHL card."""
+    return enrich_sport_cards_payload(payload, sport="NHL")
+
+
+def enrich_sport_cards_payload(payload: dict, *, sport: str = "NBA") -> dict:
+    """Stamp / refresh Kalshi chips on every matching card for a sport."""
     if not isinstance(payload, dict):
         return payload
+    sport = (sport or "NBA").upper()
     cards = payload.get("cards")
     if not isinstance(cards, list) or not cards:
         return payload
-    board = get_board(sport="NBA")
+    board = get_board(sport=sport)
     if not (board.get("games") or []):
         # Board empty: still rename stale labels so the rename cannot stick forever.
         if not any("Exchange volume" in ((c.get("html") or "") if isinstance(c, dict) else "") for c in cards):
@@ -452,7 +590,6 @@ def enrich_nba_cards_payload(payload: dict) -> dict:
             out.append(card if fixed == block else dict(card, html=fixed))
         return dict(payload, cards=out)
     out = []
-    injected = 0
     changed = False
     for card in cards:
         if not isinstance(card, dict):
@@ -467,9 +604,9 @@ def enrich_nba_cards_payload(payload: dict) -> dict:
             date=card.get("date") or "",
             board=board,
             refresh=True,
+            sport=sport,
         )
         if fixed != block:
-            injected += 1
             changed = True
             out.append(dict(card, html=fixed))
         else:
@@ -480,25 +617,43 @@ def enrich_nba_cards_payload(payload: dict) -> dict:
     if "kalshi-chip" not in css:
         css = (css or "") + _CHIP_CSS
     return dict(payload, cards=out, css=css)
+
+
 def inject_kalshi_chips_into_nba_html(html: str) -> str:
     """Post-process served NBA picks HTML: add volume chip under each matching card."""
+    return inject_kalshi_chips_into_sport_html(html, sport="NBA")
+
+
+def inject_kalshi_chips_into_sport_html(html: str, *, sport: str = "NBA") -> str:
+    """Post-process served picks HTML: add volume chip under each matching card."""
     if not html or "game-card-stack" not in html:
         return html
-    board = get_board(sport="NBA")
+    sport = (sport or "NBA").upper()
+    board = get_board(sport=sport)
     if not (board.get("games") or []):
         return html
 
     def _inject_stack(match: re.Match) -> str:
+        from html import unescape as _unescape
         stack = match.group(0)
         away = re.search(r'data-away="([^"]*)"', stack, flags=re.I)
         home = re.search(r'data-home="([^"]*)"', stack, flags=re.I)
+        # Soccer often also stamps full names on data-away-full / data-home-full.
+        away_full = re.search(r'data-away-full="([^"]*)"', stack, flags=re.I)
+        home_full = re.search(r'data-home-full="([^"]*)"', stack, flags=re.I)
         names = re.findall(r'<div class="team-name">\s*([^<]+)', stack)
-        a = (away.group(1) if away else (names[0] if names else "")).strip()
-        h = (home.group(1) if home else (names[1] if len(names) > 1 else "")).strip()
+        a = _unescape(
+            (away_full.group(1) if away_full else "")
+            or (away.group(1) if away else (names[0] if names else ""))
+        ).strip()
+        h = _unescape(
+            (home_full.group(1) if home_full else "")
+            or (home.group(1) if home else (names[1] if len(names) > 1 else ""))
+        ).strip()
         day_m = re.search(r'data-date="([^"]+)"', stack, flags=re.I)
         day = (day_m.group(1) if day_m else "")[:10]
         return inject_kalshi_chip_into_card_html(
-            stack, away=a, home=h, date=day, board=board, refresh=True,
+            stack, away=a, home=h, date=day, board=board, refresh=True, sport=sport,
         )
 
     # Standalone React card fragments end at EOF — allow \Z as well as next stack / section.

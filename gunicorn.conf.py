@@ -22,11 +22,11 @@ if not _on_render and os.path.isdir(os.path.join(os.path.realpath(os.getcwd()), 
 if os.environ.get("PORT") == "5122":
     raise SystemExit("gunicorn refused: port 5122 is the local site (./run_local.sh)")
 
-# Render gives this service 1 CPU and 2 GB, but the host shows every core.
+# Render plan: 2 CPU / 5 GB (was 1 CPU / 2 GB). Host still shows every core.
 # numpy / OpenBLAS / OpenMP start one thread (and buffer) per visible core, and
-# glibc opens up to 8 malloc arenas per core; together they took a 1-worker app
-# past 2 GB under a full-site crawl. Set in the master so the forked worker
-# inherits them; render_start.sh exports the same values.
+# glibc opens up to 8 malloc arenas per core — keep those capped so two workers
+# or more gthreads do not chew the whole 5 GB. Set in the master so the forked
+# worker inherits them; render_start.sh exports the same values.
 for _k, _v in (("OMP_NUM_THREADS", "1"), ("OPENBLAS_NUM_THREADS", "1"), ("MKL_NUM_THREADS", "1")):
     os.environ.setdefault(_k, _v)
 try:
@@ -55,21 +55,27 @@ bind = f"0.0.0.0:{os.environ.get('PORT', '10000')}"
 # then has no process answering and returns 502. /dev/shm stays in memory.
 if os.path.isdir("/dev/shm"):
     worker_tmp_dir = "/dev/shm"
-workers = 1
-worker_class = "gthread"
-# 8 gthreads on a 1-CPU / 2 GB box inflate RSS and fight the GIL during XGB/ESPN
-# storms after deploy. Cap on Render-sized hosts; override with GUNICORN_THREADS.
-_default_threads = "4" if (
+# 2 CPU / 5 GB: default 2 workers so one wedged rebuild does not freeze the site.
+# Override with GUNICORN_WORKERS / WEB_CONCURRENCY. Stay at 1 if RSS climbs past ~2 GB/worker.
+_on_render_host = bool(
     os.path.isdir("/data") or os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID")
-) else "8"
+)
+_default_workers = "2" if _on_render_host else "1"
+workers = max(1, int(
+    os.environ.get("GUNICORN_WORKERS")
+    or os.environ.get("WEB_CONCURRENCY")
+    or _default_workers
+))
+worker_class = "gthread"
+# 2 workers × 4 threads fits 2 CPU better than one worker with 8 gthreads.
+# Override with GUNICORN_THREADS.
+_default_threads = "4" if _on_render_host else "8"
 threads = max(1, int(os.environ.get("GUNICORN_THREADS", _default_threads) or _default_threads))
 # 120s was killing the only worker mid rebuild (WORKER TIMEOUT) and forcing a
 # full cold boot under traffic. Allow one slow rebuild without recycling.
 timeout = max(60, int(os.environ.get("GUNICORN_TIMEOUT", "180") or 180))
-# 1-worker box: recycle is the only recovery if all gthreads wedge (no access
-# logs, pages spin forever). max_requests=400 recycled every ~5–10 min under
-# crawl (OAuth CSRF death). max_requests=0 never recovered from a wedge.
-# 5000 ≈ hours of normal traffic, still a safety valve. Override via env.
+# Recycle is recovery if gthreads wedge. max_requests=400 recycled every ~5–10
+# min under crawl (OAuth CSRF death). 5000 ≈ hours of normal traffic.
 max_requests = int(os.environ.get("GUNICORN_MAX_REQUESTS", "5000") or 5000)
 max_requests_jitter = int(os.environ.get("GUNICORN_MAX_REQUESTS_JITTER", "200") or 200)
 
