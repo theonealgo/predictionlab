@@ -60,6 +60,18 @@
         .draw-slot .draw-label { font-size:0.78em; font-weight:800; color:#475569; margin-bottom:4px; }
         .draw-slot .draw-pct { font-size:1.35em; color:#64748b; margin-bottom:2px; }
         .matchup-at { font-size:0.75em; font-weight:900; color:#cbd5e1; padding-top:22px; user-select:none; }
+        .kalshi-chip{margin:10px 12px 12px;padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;font-size:13px}
+        .kalshi-chip-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+        .kalshi-chip-title{font-size:13px;font-weight:800;color:#166534}
+        .kalshi-live{flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:999px;padding:3px 8px}
+        .kalshi-chip-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#15803d;margin-bottom:8px}
+        .kalshi-chip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
+        .kalshi-side-name,.kalshi-stat-label{font-size:11px;font-weight:700;color:#64748b;margin-bottom:2px}
+        .kalshi-side-pct{font-size:1.45em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+        .kalshi-pct-a{color:#059669}.kalshi-pct-b{color:#2563eb}
+        .kalshi-side-vol,.kalshi-stat-unit{font-size:11px;color:#64748b;margin-top:2px;font-variant-numeric:tabular-nums}
+        .kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
+        @media (max-width:640px){.kalshi-chip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         .lines-strip { display:flex; align-items:stretch; justify-content:space-between; gap:8px; padding:10px 14px 12px; border-top:1px solid #f1f5f9; margin-top:2px; }
         .line-chip { flex:1; text-align:center; background:#f8fafc; border-radius:10px; padding:8px 6px; border:1px solid #f1f5f9; }
         .line-chip-label { font-size:0.6em; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:#64748b; margin-bottom:2px; }

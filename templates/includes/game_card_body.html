@@ -256,6 +256,41 @@
 </div>
 {% endif %}
 
+{% if sport == 'NBA' and card.kalshi is defined and card.kalshi and not _paywall %}
+{% set _kx = card.kalshi %}
+{% set _kx_away = _kx.away if _kx.away is defined else none %}
+{% set _kx_home = _kx.home if _kx.home is defined else none %}
+<div class="kalshi-chip" data-kalshi="1">
+    <div class="kalshi-chip-head">
+        <div class="kalshi-chip-title">Kalshi Prediction Market</div>
+        <span class="kalshi-live">Live Market</span>
+    </div>
+    <div class="kalshi-chip-label">Contracts traded</div>
+    <div class="kalshi-chip-grid">
+        <div class="kalshi-side">
+            <div class="kalshi-side-name">{% if _kx_away and _kx_away.name is defined and _kx_away.name %}{{ _kx_away.name }}{% else %}{{ team_short(away_id) }}{% endif %}</div>
+            <div class="kalshi-side-pct kalshi-pct-a">{% if _kx_away and _kx_away.prob is defined and _kx_away.prob is not none %}{{ "%.1f"|format(_kx_away.prob) }}%{% else %}—{% endif %}</div>
+            <div class="kalshi-side-vol">Vol: {% if _kx_away and _kx_away.volume is defined and _kx_away.volume is not none %}{% if _kx_away.volume >= 1000000 %}{{ "%.2f"|format(_kx_away.volume / 1000000) }}M{% elif _kx_away.volume >= 1000 %}{{ "%.1f"|format(_kx_away.volume / 1000) }}K{% else %}{{ _kx_away.volume|int }}{% endif %}{% else %}—{% endif %}</div>
+        </div>
+        <div class="kalshi-side">
+            <div class="kalshi-side-name">{% if _kx_home and _kx_home.name is defined and _kx_home.name %}{{ _kx_home.name }}{% else %}{{ team_short(home_id) }}{% endif %}</div>
+            <div class="kalshi-side-pct kalshi-pct-b">{% if _kx_home and _kx_home.prob is defined and _kx_home.prob is not none %}{{ "%.1f"|format(_kx_home.prob) }}%{% else %}—{% endif %}</div>
+            <div class="kalshi-side-vol">Vol: {% if _kx_home and _kx_home.volume is defined and _kx_home.volume is not none %}{% if _kx_home.volume >= 1000000 %}{{ "%.2f"|format(_kx_home.volume / 1000000) }}M{% elif _kx_home.volume >= 1000 %}{{ "%.1f"|format(_kx_home.volume / 1000) }}K{% else %}{{ _kx_home.volume|int }}{% endif %}{% else %}—{% endif %}</div>
+        </div>
+        <div class="kalshi-stat">
+            <div class="kalshi-stat-label">Total Volume</div>
+            <div class="kalshi-stat-val">{% if _kx.volume is defined and _kx.volume is not none %}{% if _kx.volume >= 1000000 %}{{ "%.2f"|format(_kx.volume / 1000000) }}M{% elif _kx.volume >= 1000 %}{{ "%.1f"|format(_kx.volume / 1000) }}K{% else %}{{ _kx.volume|int }}{% endif %}{% else %}—{% endif %}</div>
+            <div class="kalshi-stat-unit">contracts</div>
+        </div>
+        <div class="kalshi-stat">
+            <div class="kalshi-stat-label">Open Interest</div>
+            <div class="kalshi-stat-val">{% if _kx.open_interest is defined and _kx.open_interest is not none %}{% if _kx.open_interest >= 1000000 %}{{ "%.2f"|format(_kx.open_interest / 1000000) }}M{% elif _kx.open_interest >= 1000 %}{{ "%.1f"|format(_kx.open_interest / 1000) }}K{% else %}{{ _kx.open_interest|int }}{% endif %}{% else %}—{% endif %}</div>
+            <div class="kalshi-stat-unit">contracts</div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <div class="lines-strip">
     {% if (sport == 'SOCCER' or sport == 'NHL' or (is_results and sport == 'NFL')) and not _paywall %}
     <div class="line-chip h2h-face-chip">

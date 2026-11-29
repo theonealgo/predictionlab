@@ -876,8 +876,10 @@ def _card_start_times():
 @api.route('/api/web/chrome')
 def api_chrome():
     """The shared header and footer, rendered for this visitor (login state comes from the session)."""
+    from site_words import rewrite_secondary_nav
+    header = rewrite_secondary_nav(render_template('partials/research_header.html'))
     return jsonify({
-        'header': render_template('partials/research_header.html'),
+        'header': header,
         'footer': render_template('partials/site_directory_footer.html'),
     })
 
@@ -1051,10 +1053,17 @@ def _build_cards(slug, tier, app, host, cookie, offset=0, limit=None):
             next_offset = offset+len(cards) if offset+len(cards) < total else None
         else:
             total, next_offset = page['total'], page['nextOffset']
-    return _reword_cards({'cards': cards, 'total': total, 'css': _card_styles(html, app),
+    payload = _reword_cards({'cards': cards, 'total': total, 'css': _card_styles(html, app),
                           'shareImage': _share_image(html) if _share_images_enabled() else '',
                           'offset': offset,
                           'nextOffset': next_offset, 'hasMore': next_offset is not None})
+    if sport == 'NBA':
+        try:
+            from kalshi_nba import enrich_nba_cards_payload
+            payload = enrich_nba_cards_payload(payload)
+        except Exception:
+            logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
+    return payload
 
 def _cards_file(slug, tier):
     return _CARDS_DIR / f'{slug}.{tier}.v2.json.gz'
@@ -1810,6 +1819,12 @@ def api_cards(slug):
                 offset=0, nextOffset=None, hasMore=False,
                 building=False, refreshing=False,
             )
+            if _sport_for(slug) == 'NBA':
+                try:
+                    from kalshi_nba import enrich_nba_cards_payload
+                    payload = enrich_nba_cards_payload(payload)
+                except Exception:
+                    logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
             response = jsonify(payload)
             response.headers['Cache-Control'] = 'private, max-age=30'
             response.vary.add('Cookie')
@@ -1848,6 +1863,12 @@ def api_cards(slug):
                         pass
         if sport == 'NCAAW':
             payload = _stamp_ncaaw_unavailable_odds(payload)
+        if sport == 'NBA':
+            try:
+                from kalshi_nba import enrich_nba_cards_payload
+                payload = enrich_nba_cards_payload(payload)
+            except Exception:
+                logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
         response = jsonify(payload)
         response.status_code = status
         response.headers['Cache-Control'] = 'private, no-store'
@@ -1907,6 +1928,12 @@ def api_cards(slug):
                 _save_cards(slug, tier, payload)
             except Exception:
                 pass
+    if sport == 'NBA':
+        try:
+            from kalshi_nba import enrich_nba_cards_payload
+            payload = enrich_nba_cards_payload(payload)
+        except Exception:
+            logging.getLogger(__name__).exception('NBA Kalshi card enrich failed')
     limit = request.args.get('limit', type=int)
     if limit:
         payload = dict(payload, cards=payload['cards'][:limit])

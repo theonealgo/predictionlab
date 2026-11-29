@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Dogs — Underdog Predictions & Tracker | predictionlab.io{% endblock %}
 {% block head_meta %}
-<meta name="description" content="Dogs Predictions: every sport where PredictionLab models picked an underdog. Results track underdog moneyline, underdog spread, and totals with win/loss, profit, and ROI.">
+<meta name="description" content="Dogs Predictions: every sport where PredictionLab models picked an underdog. Results track dog moneyline, PL/XSharp dog spreads, and totals with win/loss, profit, and ROI.">
 <link rel="canonical" href="https://predictionlab.io/dogs">
 {% endblock %}
 {% block extra_styles %}
@@ -44,6 +44,18 @@
 .dg-model{color:#475569;font-size:.78rem}
 .dg-label{font-weight:700}
 .dg-price{font-variant-numeric:tabular-nums;color:#1d4ed8;font-weight:700}
+.dg-load{display:flex;justify-content:center;margin-top:14px}
+.dg-load .dg-btn{min-width:180px}
+.dg-load[hidden]{display:none}
+.dg-track-wrap{margin:0 0 16px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:10px 8px 8px}
+.dg-track-label{font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#64748b;padding:0 8px 8px}
+.dg-track{display:flex;gap:8px;overflow-x:auto;padding:0 4px 6px;-webkit-overflow-scrolling:touch}
+.dg-track a{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:76px;padding:10px 12px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;text-decoration:none;color:#0f172a}
+.dg-track a em{font-style:normal;font-size:1.2rem;line-height:1}
+.dg-track a b{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase}
+.dg-track a span{font-size:.68rem;color:#64748b;font-variant-numeric:tabular-nums}
+.dg-track a.is-active{background:#0f172a;border-color:#0f172a;color:#fff}
+.dg-track a.is-active span{color:#cbd5e1}
 @media(max-width:800px){
   .dg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dg-filters{grid-template-columns:1fr 1fr}
@@ -55,9 +67,9 @@
   <h1>Dogs</h1>
   <p class="dg-lead">
     {% if tab == 'predictions' %}
-    Open underdog predictions across every sport — the same idea as All Sports Predictions, limited to games where a model picked the underdog (moneyline or plus-number spread).
+    Today’s underdog model selections. Choose a sport on the track — games for that league render underneath. Totals stay on Results.
     {% else %}
-    Graded underdog moneyline and underdog spread selections from every model, plus totals tracked separately. Profit uses a flat {{ unit }} unit and the odds saved with the pick — never invented later.
+    Graded dog moneyline picks from every model, plus PL / XSharp dog spreads and totals. A row appears only when that model’s pick was the underdog (or a total side) — not one row per model per game. Profit uses a flat {{ unit }} unit and the odds saved with the pick — never invented later.
     {% endif %}
   </p>
 
@@ -67,47 +79,25 @@
   </nav>
 
   {% if tab == 'predictions' %}
-  <div class="dg-note">
-    Showing <strong>{{ prediction_games }}</strong> game(s) · <strong>{{ prediction_count }}</strong> underdog model pick(s) for the next {{ 7 }} days. Totals are not underdogs — they stay on the Results tab.
+  <div class="dg-track-wrap">
+    <div class="dg-track-label">Sports · today</div>
+    <nav class="dg-track" aria-label="Sports">
+      {% for s in sport_track %}
+      <a class="{% if s.active %}is-active{% endif %}" href="{{ s.href }}">
+        <em>{{ s.icon }}</em>
+        <b>{{ s.key }}</b>
+        <span>{{ s.count }} game{% if s.count != 1 %}s{% endif %}</span>
+      </a>
+      {% endfor %}
+    </nav>
   </div>
 
-  <section class="dg-card">
-    <form class="dg-filters" method="get" action="/dogs">
-      <input type="hidden" name="tab" value="predictions">
-      <div>
-        <label for="sport">Sport</label>
-        <select id="sport" name="sport">
-          <option value="">All sports</option>
-          {% for s in sports %}
-          <option value="{{ s }}" {% if filters.sport == s %}selected{% endif %}>{{ s }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="model">Model</label>
-        <select id="model" name="model">
-          <option value="">All models</option>
-          {% for m in models %}
-          <option value="{{ m.model_id }}" {% if filters.model == m.model_id %}selected{% endif %}>{{ m.model_name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="market">Market</label>
-        <select id="market" name="market">
-          <option value="" {% if not filters.market %}selected{% endif %}>All underdog markets</option>
-          <option value="moneyline" {% if filters.market == 'moneyline' %}selected{% endif %}>Underdog moneyline</option>
-          <option value="spread" {% if filters.market == 'spread' %}selected{% endif %}>Underdog spread</option>
-        </select>
-      </div>
-      <div></div>
-      <div></div>
-      <div><button class="dg-btn" type="submit">Apply</button></div>
-    </form>
-  </section>
+  <div class="dg-note">
+    Showing <strong>{{ prediction_games }}</strong> {{ active_sport }} game(s) · <strong>{{ prediction_count }}</strong> underdog model pick(s) for <strong>{{ prediction_date }}</strong>. Totals stay on the Results tab.
+  </div>
 
   {% if not prediction_days %}
-  <p class="dg-muted">No open underdog predictions right now. New ones appear as locked cards post with a plus-money or plus-spread side.</p>
+  <p class="dg-muted">No open underdog predictions for {{ active_sport }} today. Pick another sport on the track, or check Results.</p>
   {% endif %}
   {% for day, games in prediction_days %}
   <section class="dg-day">
@@ -135,7 +125,10 @@
 
   {% else %}
   <div class="dg-note">
-    Moneyline and spread rows are underdogs only (positive moneyline, or plus-number spread). Totals are listed in their own market filter. Missing book prices show as <strong>Unavailable</strong> and are left out of ROI.
+    <strong>Dog moneyline</strong> = model picked the plus-money side.
+    <strong>Dog spread</strong> = PL or XSharp projected the plus-number side to cover (favorites are not listed).
+    <strong>Total</strong> = PL / XSharp Over or Under vs the book line.
+    Missing book juice shows as <strong>Unavailable</strong> and is left out of ROI (we never invent prices).
   </div>
 
   <section class="dg-card">
@@ -195,6 +188,7 @@
 
   <section class="dg-card">
     <h2>By model</h2>
+    <p class="dg-muted" style="margin:0 0 8px;">Only models that actually picked a dog (or a PL / XSharp total) in this filter. A model that always sided with the favorite will not appear.</p>
     <div class="dg-scroll">
       <table class="dg-table">
         <thead><tr><th>Model</th><th>Picks</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th></tr></thead>
@@ -239,6 +233,10 @@
 
   <section class="dg-card">
     <h2>Selections</h2>
+    <p class="dg-muted" id="dg-sel-count" style="margin:0 0 8px;">
+      Showing <strong id="dg-shown">{{ rows|length }}</strong> of <strong>{{ rows_total }}</strong>
+      (load more keeps the first page small so the browser stays light).
+    </p>
     <div class="dg-scroll">
       <table class="dg-table">
         <thead>
@@ -247,7 +245,7 @@
             <th>Selection</th><th>Odds</th><th>Result</th><th>P/L</th><th>Running</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="dg-sel-body">
         {% for r in rows %}
           <tr>
             <td>{{ r.game_date }}</td>
@@ -267,8 +265,100 @@
         </tbody>
       </table>
     </div>
-    <p class="dg-muted" style="margin-top:10px;">Synced {{ sync.inserted or 0 }} new / {{ sync.settled or 0 }} settled{% if sync.error %} · sync note: {{ sync.error }}{% endif %}.</p>
+    <div class="dg-load" id="dg-load-wrap" {% if not rows_next_offset %}hidden{% endif %}>
+      <button type="button" class="dg-btn" id="dg-load-more"
+        data-offset="{{ rows_next_offset or 0 }}"
+        data-limit="{{ rows_limit }}"
+        data-total="{{ rows_total }}"
+        data-sport="{{ filters.sport }}"
+        data-model="{{ filters.model }}"
+        data-market="{{ filters.market }}"
+        data-start="{{ filters.start }}"
+        data-end="{{ filters.end }}">Load more selections</button>
+    </div>
+    <p class="dg-muted" style="margin-top:10px;">Synced {{ sync.inserted or 0 }} new / {{ sync.settled or 0 }} settled{% if sync.dropped_fake_consensus %} · removed {{ sync.dropped_fake_consensus }} duplicate Consensus spread/total rows{% endif %}{% if sync.error %} · sync note: {{ sync.error }}{% endif %}.</p>
   </section>
+  <script>
+  (function () {
+    var btn = document.getElementById('dg-load-more');
+    var body = document.getElementById('dg-sel-body');
+    var wrap = document.getElementById('dg-load-wrap');
+    var shownEl = document.getElementById('dg-shown');
+    if (!btn || !body) return;
+    var shown = parseInt(shownEl && shownEl.textContent, 10) || 0;
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function plClass(cents) {
+      if (cents == null) return '';
+      if (cents > 0) return 'dg-pos';
+      if (cents < 0) return 'dg-neg';
+      return '';
+    }
+    btn.addEventListener('click', function () {
+      var offset = parseInt(btn.getAttribute('data-offset'), 10) || 0;
+      var limit = parseInt(btn.getAttribute('data-limit'), 10) || 50;
+      var q = new URLSearchParams({
+        offset: String(offset),
+        limit: String(limit),
+        start: btn.getAttribute('data-start') || '',
+        end: btn.getAttribute('data-end') || '',
+        sport: btn.getAttribute('data-sport') || '',
+        model: btn.getAttribute('data-model') || '',
+        market: btn.getAttribute('data-market') || ''
+      });
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      fetch('/dogs/api/selections?' + q.toString(), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          (data.rows || []).forEach(function (r) {
+            var tr = document.createElement('tr');
+            var match = esc(r.matchup) + (r.score ? '<div class="dg-muted">' + esc(r.score) + '</div>' : '');
+            tr.innerHTML =
+              '<td>' + esc(r.game_date) + '</td>' +
+              '<td>' + esc(r.model_name) + '</td>' +
+              '<td>' + esc(r.sport) + '</td>' +
+              '<td>' + match + '</td>' +
+              '<td>' + esc(r.market_label) + '</td>' +
+              '<td>' + esc(r.selection) + '</td>' +
+              '<td>' + esc(r.odds) + '</td>' +
+              '<td class="dg-res ' + esc(r.result) + '">' + esc(r.result_label) + '</td>' +
+              '<td class="' + plClass(r.profit_cents) + '">' + esc(r.profit) + '</td>' +
+              '<td>' + esc(r.running) + '</td>';
+            body.appendChild(tr);
+          });
+          shown += (data.rows || []).length;
+          if (shownEl) shownEl.textContent = String(shown);
+          // #region agent log
+          fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '42a59c' },
+            body: JSON.stringify({
+              sessionId: '42a59c', runId: 'dogs-pre', hypothesisId: 'H1',
+              location: 'dogs.html:load-more', message: 'client loaded more',
+              data: { shown: shown, total: data.total, next: data.next_offset },
+              timestamp: Date.now()
+            })
+          }).catch(function () {});
+          // #endregion
+          if (data.next_offset == null) {
+            if (wrap) wrap.hidden = true;
+          } else {
+            btn.setAttribute('data-offset', String(data.next_offset));
+            btn.disabled = false;
+            btn.textContent = 'Load more selections';
+          }
+        })
+        .catch(function () {
+          btn.disabled = false;
+          btn.textContent = 'Load more selections';
+        });
+    });
+  })();
+  </script>
   {% endif %}
 </div>
 {% endblock %}

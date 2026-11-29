@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Betting Volume | predictionlab.io{% endblock %}
+{% block head_meta %}
+<meta name="description" content="Daily prediction-market trading volume by sport — implied win percent and contracts traded per game.">
+<link rel="canonical" href="https://predictionlab.io/betting-volume">
+{% endblock %}
+{% block extra_styles %}
+<style>
+.bv-wrap{max-width:1180px;margin:0 auto;padding:14px 14px 40px;color:#0f172a}
+.bv-wrap h1{font-size:1.8rem;text-align:center;margin:4px 0 6px}
+.bv-lead{text-align:center;color:#475569;font-size:.95em;max-width:720px;margin:0 auto 18px}
+.bv-body{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.bv-left{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;position:sticky;top:12px}
+.bv-left-title{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b;margin:0 0 8px}
+.bv-sport{display:block;padding:9px 10px;border-radius:10px;text-decoration:none;color:#0f172a;font-weight:700;font-size:.92rem;border:1px solid transparent}
+.bv-sport:hover{background:#f8fafc;border-color:#e2e8f0}
+.bv-sport.is-active{background:#0f172a;color:#fff;border-color:#0f172a}
+.bv-sport .bv-tag{float:right;font-size:.68rem;font-weight:700;opacity:.7;margin-top:2px}
+.bv-main{min-width:0}
+.bv-card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:16px;margin-bottom:14px}
+.bv-card h2{font-size:1.1rem;margin:0 0 6px}
+.bv-meta{color:#64748b;font-size:.85rem;margin-bottom:12px}
+.bv-meta a{color:#2563eb;font-weight:700;text-decoration:none}
+.bv-row{display:grid;grid-template-columns:36px minmax(0,1fr) 88px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.bv-row:last-child{border-bottom:0}
+.bv-rank{font-weight:800;color:#64748b;font-variant-numeric:tabular-nums}
+.bv-match{font-weight:800;line-height:1.3}
+.bv-sides{color:#475569;font-size:.86rem;margin-top:3px}
+.bv-bar{height:8px;background:#e2e8f0;border-radius:999px;margin-top:8px;overflow:hidden}
+.bv-bar > span{display:block;height:100%;background:#2563eb;border-radius:999px}
+.bv-vol{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.bv-hot .bv-match{color:#1d4ed8}
+.bv-empty{color:#64748b;padding:18px 4px}
+.bv-note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:.9rem;color:#78350f}
+@media(max-width:860px){
+  .bv-body{grid-template-columns:1fr}
+  .bv-left{position:static;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+  .bv-left-title{grid-column:1/-1}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="bv-wrap">
+  <h1>Betting Volume</h1>
+  <p class="bv-lead">
+    Open prediction-market game volume by sport. Pick a sport on the left — the board ranks today’s markets by contracts traded and shows each side’s implied win percent.
+  </p>
+
+  <div class="bv-body">
+    <aside class="bv-left" aria-label="Sports">
+      <div class="bv-left-title">All sports</div>
+      {% for s in sports %}
+      <a class="bv-sport {% if s.active %}is-active{% endif %}" href="{{ s.href }}">
+        {{ s.label }}{% if s.has_feed and s.active %}<span class="bv-tag">live</span>{% endif %}
+      </a>
+      {% endfor %}
+    </aside>
+
+    <div class="bv-main">
+      {% if unsupported %}
+      <div class="bv-note">No prediction-market game feed is wired for {{ active_sport }} yet. Choose NBA, NFL, NHL, or NCAAF for live volume.</div>
+      {% endif %}
+      {% if error %}
+      <div class="bv-note">Could not refresh live volume ({{ error }}).{% if stale %} Showing the last saved board.{% endif %}</div>
+      {% endif %}
+
+      <section class="bv-card">
+        <h2>{{ active_sport }} volume board</h2>
+        <p class="bv-meta">
+          {{ board.game_count or 0 }} game(s)
+          {% if board.fetched_at %} · updated {{ board.fetched_at[:16]|replace('T',' ') }} UTC{% endif %}
+          · <a href="/betting-volume?sport={{ active_sport }}&refresh=1">Refresh</a>
+        </p>
+
+        {% if games %}
+          {% for g in games %}
+          <div class="bv-row {% if g.hot %}bv-hot{% endif %}">
+            <div class="bv-rank">{{ g.rank }}</div>
+            <div>
+              <div class="bv-match">{{ g.matchup or 'Game' }}</div>
+              <div class="bv-sides">{{ g.sides_fmt }}</div>
+              <div class="bv-bar" aria-hidden="true"><span style="width:{{ g.bar_pct }}%"></span></div>
+            </div>
+            <div class="bv-vol">{{ g.volume_fmt }}</div>
+          </div>
+          {% endfor %}
+        {% elif not unsupported %}
+          <p class="bv-empty">No open {{ active_sport }} markets right now. Volume boards refresh as exchanges list new games.</p>
+        {% else %}
+          <p class="bv-empty">Pick a sport with a live feed from the left column.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

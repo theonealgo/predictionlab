@@ -12,7 +12,7 @@ import threading
 from collections import OrderedDict
 
 SITE = 'https://predictionlab.io'
-WORDING_VERSION = 2
+WORDING_VERSION = 4
 SPORT_SLUGS = ('nhl', 'nba', 'ncaab', 'ncaaw', 'mlb', 'soccer', 'nfl', 'ncaaf', 'wnba', 'tennis', 'ufc', 'golf',
                'cfl', 'all-sports')
 
@@ -56,7 +56,9 @@ _RULES = [(re.compile(p), r) for p, r in _PHRASES + _WORDS]
 _HAS_PICK = re.compile(r'pick|books?|sharp consensus|ladder|player (?:props|projections)|odds|prediction lab', re.I)
 _DISPLAY_RULES = [
     (re.compile(r'\bPlayer (?:Props|Projections)\b', re.I), 'Players'),
-    (re.compile(r'(?<!Performance )(?<![-/\w])Ladder(?![-/\w])', re.I), 'Performance Ladder'),
+    # Keep short "Ladder" / "The Ladder" as Ladder (secondary nav). Do not expand to "Performance Ladder".
+    (re.compile(r'\bThe Performance Ladder\b', re.I), 'Ladder'),
+    (re.compile(r'\bPerformance Ladder\b', re.I), 'Ladder'),
     (re.compile(r'\b(?:PL|Prediction Lab)(?: Model)? Odds\b', re.I), 'Predictionlab'),
     (re.compile(r'\bOdds\s*&(?:amp;)?\s*Lines\b', re.I), 'Market & Projections'),
     (re.compile(r'\bSharp Consensus\b', re.I), 'Market Consensus'),
@@ -91,9 +93,13 @@ _MENU_STRINGS = [
     ("'Picks & Predictions'", "'Predictions'"),
     ('"Picks & Predictions"', '"Predictions"'),
     ("'All Sports Picks'", "'All Sports Predictions'"),
-    ("'10-Day Ladder Picks'", "'10-Day Performance Ladder'"),
-    ("'The Ladder'", "'Performance Ladder'"),
-    ('"The Ladder"', '"Performance Ladder"'),
+    ("'10-Day Ladder Picks'", "'10-Day Ladder'"),
+    ("'The Ladder'", "'Ladder'"),
+    ('"The Ladder"', '"Ladder"'),
+    ("'Performance Ladder'", "'Ladder'"),
+    ('"Performance Ladder"', '"Ladder"'),
+    ("'The Performance Ladder'", "'Ladder'"),
+    ('"The Performance Ladder"', '"Ladder"'),
     ("'Player Props'", "'Players'"),
     ('"Player Props"', '"Players"'),
 ]
@@ -166,10 +172,37 @@ def rewrite_policy(html):
     )
 
 
+_SECONDARY_NAV = re.compile(
+    r'(<nav\b[^>]*\bclass="[^"]*\bpl-secondary\b[^"]*"[^>]*>)([\s\S]*?)(</nav>)',
+    re.I,
+)
+# Exact quick-link bar the owner asked for (hrefs kept; labels only).
+_SECONDARY_NAV_BODY = (
+    '\n'
+    '        <a href="/ladder">Ladder</a>\n'
+    '        <a href="/player-props">Players</a>\n'
+    '        <a href="/dogs">Dogs</a>\n'
+    '        <a href="/performance">Model Stats</a>\n'
+    '        <a href="/all-sports-predictions">Predictions</a>\n'
+    '        <a href="/all-sports-results">Results</a>\n'
+    '        <a href="/daily-report">Daily Results</a>\n'
+    '    '
+)
+
+
+def rewrite_secondary_nav(html: str) -> str:
+    """Force the header quick-links bar to the short labels (do not drop hrefs)."""
+    if not html or 'pl-secondary' not in html:
+        return html
+    return _SECONDARY_NAV.sub(lambda m: m.group(1) + _SECONDARY_NAV_BODY + m.group(3), html, count=1)
+
+
 def rewrite_json_strings(value):
     """JSON data whose strings are page HTML or reading text (the React header / footer, card HTML)."""
     if isinstance(value, str):
-        return rewrite_html(value) if '<' in value else soften(value)
+        if '<' in value:
+            return rewrite_secondary_nav(rewrite_html(value))
+        return soften(value)
     if isinstance(value, list):
         return [rewrite_json_strings(v) for v in value]
     if isinstance(value, dict):
@@ -274,18 +307,22 @@ def rewrite_menus(html):
 
 def rewrite_html(html):
     """A whole page (or a card) with visitor wording and the new addresses."""
-    if not html or not _HAS_PICK.search(html):
+    if not html:
         return html
-    parts = []
-    last = 0
-    for m in _SKIP.finditer(html):
-        parts.append(_soften_segment(html[last:m.start()]))
-        block = m.group(0)
-        parts.append(_script(block) if block[:7].lower() == '<script' else block)
-        last = m.end()
-    parts.append(_soften_segment(html[last:]))
-    html = ''.join(parts)
-    html = _TITLE_TAG.sub(lambda m: m.group(1) + _display_words(m.group(2)) + m.group(3), html)
-    html = _LINK.sub(lambda m: m.group(1) + (SITE if m.group(0)[len(m.group(1)):].startswith('http') else '')
-                     + _new_path(m.group(2)), html)
-    return _ABS_RENAMED.sub(lambda m: SITE + RENAMED[m.group(0)[len(SITE):]], html)
+    if not _HAS_PICK.search(html) and 'pl-secondary' not in html:
+        return html
+    if _HAS_PICK.search(html):
+        parts = []
+        last = 0
+        for m in _SKIP.finditer(html):
+            parts.append(_soften_segment(html[last:m.start()]))
+            block = m.group(0)
+            parts.append(_script(block) if block[:7].lower() == '<script' else block)
+            last = m.end()
+        parts.append(_soften_segment(html[last:]))
+        html = ''.join(parts)
+        html = _TITLE_TAG.sub(lambda m: m.group(1) + _display_words(m.group(2)) + m.group(3), html)
+        html = _LINK.sub(lambda m: m.group(1) + (SITE if m.group(0)[len(m.group(1)):].startswith('http') else '')
+                         + _new_path(m.group(2)), html)
+        html = _ABS_RENAMED.sub(lambda m: SITE + RENAMED[m.group(0)[len(SITE):]], html)
+    return rewrite_secondary_nav(html)

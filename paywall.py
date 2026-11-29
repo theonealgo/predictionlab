@@ -268,6 +268,18 @@ PUBLIC_CARD_CSS = """
 .pl-free-card .team-name{overflow-wrap:anywhere;font-weight:700;margin:6px 0}.pl-free-card .win-pct{font-size:24px;font-weight:800}
 .pl-free-card .model-tag{font-size:11px;color:#64748b}.pl-free-card .odds-pricing-locked{margin-top:16px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:13px;text-align:center}
 .pl-free-card .card-confidence,.pl-free-card .soccer-draw-row{text-align:center;margin-top:12px}
+.kalshi-chip{margin:10px 12px 12px;padding:12px 14px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;font-size:13px}
+.kalshi-chip-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.kalshi-chip-title{font-size:13px;font-weight:800;color:#166534}
+.kalshi-live{flex:0 0 auto;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:999px;padding:3px 8px}
+.kalshi-chip-label{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#15803d;margin-bottom:8px}
+.kalshi-chip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
+.kalshi-side-name,.kalshi-stat-label{font-size:11px;font-weight:700;color:#64748b;margin-bottom:2px}
+.kalshi-side-pct{font-size:1.45em;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kalshi-pct-a{color:#059669}.kalshi-pct-b{color:#2563eb}
+.kalshi-side-vol,.kalshi-stat-unit{font-size:11px;color:#64748b;margin-top:2px;font-variant-numeric:tabular-nums}
+.kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.kalshi-chip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 """
 
 
@@ -371,6 +383,18 @@ def free_card(source, metadata=None, logged_in=False):
         percent = _percent(match.group(1)) if match else ""
         if percent:
             draw_html = '<div class="soccer-draw-row"><div class="draw-slot">Draw<div class="win-pct">' + percent + '%</div></div></div>'
+    # Public exchange volume (Kalshi) — keep on free NBA React cards when enrich injected it.
+    kalshi_html = ""
+    kalshi_blocks = blocks(
+        source,
+        lambda tag, a: tag == "div" and (
+            a.get("data-kalshi") == "1" or "kalshi-chip" in _classes(a)
+        ),
+    )
+    if kalshi_blocks:
+        kalshi_html = source[kalshi_blocks[0].start:kalshi_blocks[0].end].replace(
+            "Exchange volume", "Contracts traded"
+        )
     login = '' if logged_in else '<a href="/login">Log in</a> or '
     time_label = _element_text(source, "game-time") or public["data-time"]
     if completed and "FINAL" not in time_label.upper():
@@ -382,7 +406,7 @@ def free_card(source, metadata=None, logged_in=False):
         + '</span><span class="game-time">'
         + escape(time_label)
         + '</span></header><div class="matchup-row">' + rows[0] + '<div class="matchup-at">@</div>'
-        + rows[1] + '</div>' + draw_html + confidence_html
+        + rows[1] + '</div>' + draw_html + confidence_html + kalshi_html
         + '<div class="odds-pricing-locked">Prices, lines, projections and additional features require premium. '
         + login + '<a href="/plans">See plans</a>.</div></div>'
     )
@@ -391,6 +415,44 @@ def free_card(source, metadata=None, logged_in=False):
 
 
 def free_cards_payload(payload, logged_in=False):
+    # Local NBA testing: keep the real prediction-card HTML (incl. Kalshi module).
+    # Production free visitors still get the whitelist free_card face.
+    try:
+        from flask import has_request_context, request
+        host = ((request.host or "").split(":")[0].lower()
+                if has_request_context() else "")
+        path = (request.path or "") if has_request_context() else ""
+        local = host in ("127.0.0.1", "localhost")
+        nba_cards = bool(re.search(r"/nba-(?:picks|projections)/cards/?$", path, re.I))
+    except Exception:
+        local = nba_cards = False
+    if local and nba_cards:
+        cards = []
+        for card in payload.get("cards") or []:
+            if not isinstance(card, dict):
+                continue
+            html = (card.get("html") or "").replace("Exchange volume", "Contracts traded")
+            cards.append(card if html == (card.get("html") or "") else dict(card, html=html))
+        paging = {k: payload[k] for k in ("offset", "nextOffset", "hasMore", "building", "refreshing", "retryAfter")
+                  if k in payload}
+        css = payload.get("css") or ""
+        if any('data-kalshi="1"' in (c.get("html") or "") for c in cards) and "kalshi-chip" not in css:
+            try:
+                from kalshi_nba.board import _CHIP_CSS
+                css = (css or "") + _CHIP_CSS
+            except Exception:
+                css = (css or "") + "\n" + (
+                    ".kalshi-chip{margin:10px 12px 12px;padding:12px 14px;border-radius:12px;"
+                    "background:#f0fdf4;border:1px solid #bbf7d0}"
+                )
+        return {
+            "cards": cards,
+            "total": payload.get("total", len(cards)),
+            "css": css or PUBLIC_CARD_CSS,
+            "shareImage": payload.get("shareImage") or "",
+            "sport": payload.get("sport", "") or "NBA",
+            **paging,
+        }
     cards = [free_card(card.get("html") or "", card, logged_in)
              for card in payload.get("cards") or [] if isinstance(card, dict)]
     paging = {k: payload[k] for k in ("offset", "nextOffset", "hasMore", "building", "refreshing", "retryAfter")

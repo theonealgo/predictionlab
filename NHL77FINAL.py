@@ -11895,6 +11895,11 @@ def _fill_college_card_gaps(pred: dict, sport: str) -> None:
 
 def _prepare_pred_card_display__nba(pred: dict, sport: str = 'NBA') -> None:
     """Precompute odds fields for the picks template (avoids fragile nested Jinja)."""
+    try:
+        from kalshi_nba import attach_kalshi_to_nba_card
+        attach_kalshi_to_nba_card(pred)
+    except Exception:
+        pass
     if pred.get('home_score') is not None:
         return
     if _card_is_published(pred):
@@ -19707,7 +19712,7 @@ def _nba_page_fixes(response):
         if "html" not in ((getattr(response, "mimetype", None) or "") + "").lower():
             return response
         path = (request.path or "").rstrip("/")
-        if path not in ("/nba-picks", "/nba-results"):
+        if path not in ("/nba-picks", "/nba-results", "/nba-projections", "/nba-predictions"):
             return response
         html = response.get_data(as_text=True)
         if not html:
@@ -19885,6 +19890,13 @@ def _nba_page_fixes(response):
                 out = re.sub(r"</body>", lambda m: extra + "</body>", out, count=1, flags=re.I)
             else:
                 out += extra
+        # Volume chips on NBA picks cards (saved + live). NBA only — not other sports.
+        if path in ("/nba-picks", "/nba-projections", "/nba-predictions"):
+            try:
+                from kalshi_nba import inject_kalshi_chips_into_nba_html
+                out = inject_kalshi_chips_into_nba_html(out)
+            except Exception as _kx_exc:
+                logger.debug('NBA volume chip inject skipped: %s', _kx_exc)
         if out != html:
             response.set_data(out)
     except Exception:
@@ -72527,79 +72539,169 @@ TUTORIAL_TEMPLATE = BASE_TEMPLATE.replace(
         .tutorial-wrap{max-width:900px;margin:0 auto;padding:20px 0 60px;}
         .tutorial-card{background:#fff;border:1px solid #cbd5e1;border-radius:14px;padding:24px;margin-bottom:18px;box-shadow:0 4px 18px rgba(15,23,42,0.06);}
         .tutorial-card h1{font-size:2em;margin-bottom:8px;color:#0f172a;}
-        .tutorial-card h2{font-size:1.35em;margin:6px 0 8px;color:#0f172a;}
+        .tutorial-card h2{font-size:1.35em;margin:18px 0 8px;color:#0f172a;}
+        .tutorial-card h2:first-of-type{margin-top:6px;}
+        .tutorial-card h3{font-size:1.05em;margin:14px 0 6px;color:#0f172a;}
         .tutorial-card p{color:#334155;line-height:1.7;}
-        .tutorial-card ul{margin:8px 0 0 20px;color:#334155;line-height:1.7;}
+        .tutorial-card ul,.tutorial-card ol{margin:8px 0 0 20px;color:#334155;line-height:1.7;}
+        .tutorial-card table{width:100%;border-collapse:collapse;margin:12px 0 4px;font-size:0.95em;}
+        .tutorial-card th,.tutorial-card td{border:1px solid #e2e8f0;padding:10px 12px;text-align:left;vertical-align:top;}
+        .tutorial-card th{background:#f8fafc;color:#334155;font-weight:700;}
+        .tutorial-note{margin-top:12px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;color:#475569;font-size:0.92em;line-height:1.6;}
+        .tutorial-scan{display:grid;gap:10px;margin-top:12px;}
+        .tutorial-scan-item{border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;background:#fafbfc;}
+        .tutorial-scan-item strong{display:block;color:#0f172a;margin-bottom:4px;}
     """
 ).replace('{% block content %}{% endblock %}', """
     <div class="tutorial-wrap">
         <div class="tutorial-card">
-            <h1>Tutorial</h1>
-            <p>Each game card shows our AI predictions. Here’s what each section means.</p>
+            <h1>How to Read a PredictionLab Card</h1>
+            <p>Each prediction card shows what PredictionLab calculates for a game: model probabilities, market prices from our odds feed, historical agreement records, and projected lines. This page explains those pieces in plain language.</p>
+            <p class="tutorial-note">Figures used below are illustrative examples so the layout is easy to follow. Always read the live numbers on the card for that game.</p>
         </div>
 
         <div class="tutorial-card">
-            <h2>🏒 Game Card Layout</h2>
+            <h2>1. The matchup and percentages</h2>
+            <p>At the top you will see the two teams, the game time, and several percentages and prices.</p>
             <ul>
-                <li><strong>Top team</strong> = Away team</li>
-                <li><strong>Bottom team</strong> = Home team</li>
-                <li>The <strong>▶ arrow</strong> next to a team = our consensus moneyline pick</li>
-                <li>Moneyline odds appear next to team names when available</li>
+                <li><strong>Market Consensus:</strong> The average prediction percentage from the other five PredictionLab models. It is <em>not</em> a sportsbook consensus and it is not an average of bookmaker prices.</li>
+                <li><strong>Team percentage:</strong> How confident that model is in its selected team for that game.</li>
+                <li><strong>Market odds:</strong> The price supplied by the sports market odds API.</li>
+                <li><strong>PredictionLab odds:</strong> The price calculated by PredictionLab from its own probability.</li>
             </ul>
         </div>
 
         <div class="tutorial-card">
-            <h2>Model Confidence &amp; Pick Side</h2>
-            <p>The models now display a confidence percentage and the team each model is picking.</p>
+            <h2>2. Consensus Historical Record</h2>
+            <p>This shows how combined model selections have performed historically when they agreed in a similar way.</p>
             <ul>
-                <li><strong>Grinder2</strong> = Team rating model</li>
-                <li><strong>Takedown</strong> = Matchup analysis model</li>
-                <li><strong>Edge</strong> = Performance rating model</li>
-                <li><strong>XSharp</strong> = Machine learning model</li>
-                <li><strong>Sharp Consensus</strong> = Weighted blend of all models</li>
+                <li><strong>Unanimous:</strong> All six models select the same team.</li>
+                <li><strong>Consensus Record: 6/6:</strong> All six models agree on this selection for the current game.</li>
+                <li><strong>Example record (122–81):</strong> Historical results for that type of unanimous selection.</li>
             </ul>
-            <p>Each model card shows both the confidence % and the side it favors, so you can quickly see where model agreement is strongest.</p>
+            <p>Use it to see how similar model agreements have performed before. It does not guarantee the current game.</p>
         </div>
 
         <div class="tutorial-card">
-            <h2>🔒 Premium Picks</h2>
-            <p>Free users get moneyline picks and win percentages. Premium unlocks:</p>
+            <h2>3. PL vs Market</h2>
+            <p>This compares PredictionLab’s odds with the sports market odds API.</p>
+            <p>When both sources agree on the same outcome, the card can show the historical record for games where they agreed.</p>
+            <p><strong>Example:</strong> PL and Market agree: 160–88 (65%). That means when the two sources agreed historically, those selections finished 160 wins and 88 losses.</p>
+            <p>It is a historical comparison, not a guarantee about the current game.</p>
+        </div>
+
+        <div class="tutorial-card">
+            <h2>4. Market &amp; Projections</h2>
+            <p>This section compares three sources side by side:</p>
+            <table>
+                <thead>
+                    <tr><th>Column</th><th>Meaning</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><strong>Market</strong></td><td>Spread and total from the sports market odds API</td></tr>
+                    <tr><td><strong>Prediction Lab</strong></td><td>Spread and total from the PredictionLab line</td></tr>
+                    <tr><td><strong>XSharp</strong></td><td>Spread and total projected by the XSharp model</td></tr>
+                </tbody>
+            </table>
+            <h3>What is a spread?</h3>
+            <p>The spread is the expected scoring difference between the teams (for hockey, the puck line uses the same idea with a 1.5 goal margin).</p>
+            <h3>What is a total?</h3>
+            <p>The total is the combined points or goals expected from both teams. For example, a total of 6.5 in hockey asks whether the two teams will combine for more or fewer than 6.5 goals.</p>
+        </div>
+
+        <div class="tutorial-card">
+            <h2>5. Prediction Confidence</h2>
+            <p>This shows the percentage each model assigns to its selected outcome. Examples of labels you may see:</p>
             <ul>
-                <li><strong>XSharp Score</strong> = predicted final score</li>
-                <li><strong>XSharp Spread</strong> = model spread projection</li>
-                <li><strong>XSharp Total</strong> = model total projection</li>
-                <li><strong>Our Spread / Our Total</strong> = calibrated market-style lines</li>
+                <li>Grinder2</li>
+                <li>Takedown</li>
+                <li>Edge</li>
+                <li>XSharp</li>
+                <li>Efficiency</li>
+                <li>Market Consensus</li>
             </ul>
+            <p>Each model makes its own prediction. A higher percentage means greater model confidence, not a guaranteed result.</p>
         </div>
 
         <div class="tutorial-card">
-            <h2>📉 NHL Puck Line</h2>
-            <p>For hockey, spreads are shown as puck line probabilities:</p>
+            <h2>6. H2H Last 10</h2>
+            <p><strong>H2H</strong> means head-to-head: recent scoring history for these two teams, compared with the displayed total.</p>
+            <p><strong>Example:</strong> 1–5 Over means that in the sample of games shown, one finished over the relevant total and five finished under.</p>
+            <p>The card should make the sample size clear. If fewer than ten prior games are available, the record still reflects only the games that were included.</p>
+        </div>
+
+        <div class="tutorial-card">
+            <h2>7. Moneyline EV and Total EV</h2>
+            <p><strong>EV</strong> means expected value. In simple terms, it estimates whether the available market price looks favourable or unfavourable given PredictionLab’s estimated probability for that outcome.</p>
+            <p>EV is calculated from the model’s chance for the selected outcome and the available market odds on the card.</p>
             <ul>
-                <li><strong>-1.5</strong> = favorite must win by 2+</li>
-                <li><strong>+1.5</strong> = underdog can lose by 1 and still cover</li>
-                <li><strong>STRONG</strong> = 55%+ confidence</li>
-                <li><strong>LEAN</strong> = 52–55% confidence</li>
+                <li><strong>Positive EV:</strong> The estimated return looks favourable at the available price.</li>
+                <li><strong>Negative EV:</strong> The estimated return looks unfavourable at the available price.</li>
+                <li><strong>Moneyline EV:</strong> Applies to the selected team to win.</li>
+                <li><strong>Total EV:</strong> Applies to the predicted over or under.</li>
             </ul>
+            <p><strong>Example:</strong> −3.8% Moneyline EV means the model’s estimated probability does not support the available price.</p>
         </div>
 
         <div class="tutorial-card">
-            <h2>⚠️ Analysis / Injuries</h2>
-            <p>Open the <strong>Analysis</strong> section under a game card to see important injury info for both teams.</p>
+            <h2>8. Best Market Total</h2>
+            <p><strong>Best Market Total</strong> is the total side our system identifies as the strongest opportunity for that game, using the available market information and model calculations shown on the card.</p>
+            <p class="tutorial-note">Treat this as a summary label for the strongest total view on that card, not as a promise about the final score.</p>
         </div>
 
         <div class="tutorial-card">
-            <h2>📅 Navigation</h2>
+            <h2>Model ROI</h2>
+            <p>Model ROI shows how a specific model has performed historically for a sport and prediction type (for example NHL moneyline), not one overall site-wide number.</p>
+            <p>When ROI is shown on results or model-performance views, read it as a historical return rate for that model and market type. Illustrative layout:</p>
+            <table>
+                <thead>
+                    <tr><th>Model</th><th>Example NHL moneyline ROI</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Grinder2</td><td>+8.4%</td></tr>
+                    <tr><td>Takedown</td><td>+5.2%</td></tr>
+                    <tr><td>Edge</td><td>−2.1%</td></tr>
+                    <tr><td>XSharp</td><td>+12.6%</td></tr>
+                </tbody>
+            </table>
+            <p class="tutorial-note">Illustrative figures only. Use the live Model Performance and results pages for current records.</p>
+        </div>
+
+        <div class="tutorial-card">
+            <h2>How to scan a card (four sections)</h2>
+            <p>If a card feels dense, read it in this order:</p>
+            <div class="tutorial-scan">
+                <div class="tutorial-scan-item">
+                    <strong>1. Game overview</strong>
+                    Teams, Market Consensus percentages, market odds, and PredictionLab odds.
+                </div>
+                <div class="tutorial-scan-item">
+                    <strong>2. Historical performance</strong>
+                    Consensus Historical Record and PL vs Market agreement.
+                </div>
+                <div class="tutorial-scan-item">
+                    <strong>3. Game predictions</strong>
+                    Market / Prediction Lab / XSharp spreads and totals, plus the six model confidence percentages.
+                </div>
+                <div class="tutorial-scan-item">
+                    <strong>4. Performance &amp; analysis</strong>
+                    Moneyline EV, Total EV, H2H scoring history, Best Market Total, and model ROI where shown.
+                </div>
+            </div>
+            <p>That order keeps the basics first and the deeper detail available when you want it.</p>
+        </div>
+
+        <div class="tutorial-card">
+            <h2>Navigation</h2>
             <ul>
-                <li>Use the date bubbles at the top to jump between dates</li>
-                <li>Switch between <strong>Predictions</strong> and <strong>Results</strong></li>
-                <li>The results page tracks how each model performed on completed games</li>
+                <li>Use the date controls at the top to move between days</li>
+                <li>Switch between <strong>Predictions</strong> and <strong>Results</strong> for the same sport</li>
+                <li>Results pages show how each model finished on completed games</li>
             </ul>
         </div>
 """ + _SEO_UTILITY_FAQ_FOOTER + """
     </div>
 """)
-
 # ============================================================================
 # DAILY REPORT TEMPLATE (marketing / proof-of-performance)
 # ============================================================================
@@ -91221,8 +91323,8 @@ def tutorial_page():
     return render_template_string(
         TUTORIAL_TEMPLATE,
         page='tutorial',
-        page_title='Tutorial | predictionlab.io',
-        page_description='How to read model predictions, scores, spreads, and totals on the picks pages.'
+        page_title='How to Read a PredictionLab Card | Tutorial',
+        page_description='Learn what Market Consensus, PL vs Market, spreads, totals, EV, and model confidence mean on PredictionLab game cards.'
     )
 
 @app.route('/nhl')
@@ -93264,6 +93366,11 @@ def _apply_nfl_picks_html_fixups__nba(html):
         html = apply_team_picks_h2h(html, "NFL")
     except Exception as exc:
         logger.debug('NFL consensus/H2H face inject skipped: %s', exc)
+    try:
+        from kalshi_nba import inject_kalshi_chips_into_nba_html
+        html = inject_kalshi_chips_into_nba_html(html)
+    except Exception as exc:
+        logger.debug('NBA Kalshi chip inject skipped: %s', exc)
     return html
 
 
@@ -132029,6 +132136,12 @@ try:
     _dogs_tracker.init_app(app)
 except Exception as _dogs_e:
     logger.warning(f"dogs tracker not installed: {_dogs_e}")
+
+try:
+    import kalshi_nba as _kalshi_nba
+    _kalshi_nba.init_app(app)
+except Exception as _kalshi_e:
+    logger.warning(f"kalshi nba not installed: {_kalshi_e}")
 
 try:
     import app_api as _app_api

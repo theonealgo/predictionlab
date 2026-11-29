@@ -44,7 +44,9 @@ def test_players_and_performance_ladder_leave_link_targets_unchanged():
     source = '<nav><a href="/player-props">Player Props</a><a href="/ladder">Ladder</a></nav>'
     result = rewrite_html(source)
     assert structure(result) == structure(source)
-    assert '>Players</a>' in result and '>Performance Ladder</a>' in result
+    assert '>Players</a>' in result and '>Ladder</a>' in result
+    assert 'href="/player-props"' in result and 'href="/ladder"' in result
+    assert 'Performance Ladder' not in result
 
 
 def test_internal_models_and_scripts_do_not_get_display_renames():

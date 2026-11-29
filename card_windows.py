@@ -1163,7 +1163,7 @@ def canonical_tv_menus(in_season: dict, soccer_enabled: bool = True) -> str:
         "var TV_MENUS={\n"
         "  picks:{title:'Picks & Predictions',items:[\n    {l:'All Sports Picks',h:'/all-sports-picks'},\n    "
         + ",\n    ".join(p) + "\n  ]},\n"
-        "  props:{title:'Props & Models',items:[{l:'Player Props',h:'/player-props'},{l:'Model Performance',h:'/performance'},{l:'Model vs Sportsbooks',h:'/our-model-vs-sportsbooks'},{l:'The Ladder',h:'/ladder-picks'},{l:'AI Picks Today',h:'/ai-sports-betting-picks-today'},{l:'Tutorial',h:'/tutorial'}]},\n"
+        "  props:{title:'Props & Models',items:[{l:'Player Props',h:'/player-props'},{l:'Betting Volume',h:'/betting-volume'},{l:'Model Performance',h:'/performance'},{l:'Model vs Sportsbooks',h:'/our-model-vs-sportsbooks'},{l:'The Ladder',h:'/ladder-picks'},{l:'AI Picks Today',h:'/ai-sports-betting-picks-today'},{l:'Tutorial',h:'/tutorial'}]},\n"
         "  results:{title:'Results & Tracking',items:[\n    {l:'All Sports Results',h:'/all-sports-results'},{l:'Historic Results',h:'/historic-results'},\n    "
         + ",\n    ".join(r)
         + ",\n    {l:'Dogs',h:'/dogs'},{l:'Daily Results',h:'/daily-report'},{l:'Download CSV',h:'/results/downloads'},{l:'Model Performance',h:'/performance'},{l:'Edge Performance',h:'/edge-performance'}\n  ]},\n"

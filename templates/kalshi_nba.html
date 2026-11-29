@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Kalshi NBA Volume Board | predictionlab.io{% endblock %}
+{% block head_meta %}
+<meta name="description" content="NBA moneyline markets ranked by Kalshi trading volume — implied percent and contracts traded per side.">
+<link rel="canonical" href="https://predictionlab.io/kalshi">
+<meta name="robots" content="noindex,nofollow">
+{% endblock %}
+{% block extra_styles %}
+<style>
+.kx-wrap{max-width:1100px;margin:0 auto;padding:14px 14px 40px;color:#0f172a}
+.kx-wrap h1{font-size:1.8rem;text-align:center;margin:4px 0 6px}
+.kx-lead{text-align:center;color:#475569;font-size:.95em;max-width:760px;margin:0 auto 18px}
+.kx-meta{text-align:center;color:#64748b;font-size:.85rem;margin-bottom:14px}
+.kx-note{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:.9rem;color:#1e3a8a}
+.kx-err{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 12px;margin-bottom:14px;color:#991b1b}
+.kx-card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;overflow-x:auto}
+.kx-table{width:100%;border-collapse:collapse;font-size:.9rem}
+.kx-table th,.kx-table td{padding:9px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+.kx-table th{font-size:.72rem;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+.kx-vol{font-variant-numeric:tabular-nums;font-weight:700}
+.kx-table tr.trap{background:#fff7ed}
+.kx-link{color:#1d4ed8;font-weight:700;text-decoration:none}
+</style>
+{% endblock %}
+{% block content %}
+<div class="kx-wrap">
+  <h1>Kalshi NBA</h1>
+  <p class="kx-lead">
+    Open NBA moneyline markets ranked by trading volume. Each side shows Kalshi’s implied win percent and contracts traded.
+    Use this board to spot high-activity games next to Prediction Lab’s model cards.
+  </p>
+  <p class="kx-meta">
+    Fetched {{ board.fetched_at or '—' }}
+    · {{ board.game_count or 0 }} games
+    · {{ board.market_count or 0 }} markets
+    · exchange {% if board.exchange and board.exchange.exchange_active %}active{% else %}unknown{% endif %}
+    {% if stale %}· showing cached board{% endif %}
+    · <a class="kx-link" href="/kalshi?refresh=1">Refresh</a>
+    · <a class="kx-link" href="/nba-predictions">NBA predictions</a>
+  </p>
+  {% if error %}
+  <div class="kx-err">Could not refresh live markets: {{ error }}</div>
+  {% endif %}
+  <div class="kx-note">
+    Volume and open interest are Kalshi contract counts. Highlighted rows are the top volume games (≥1k).
+    This page is for paid members. NBA prediction cards show the same Kalshi percent and per-team volume when a market matches.
+  </div>
+  <section class="kx-card">
+    <table class="kx-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Date</th>
+          <th>Matchup</th>
+          <th>Volume</th>
+          <th>OI</th>
+          <th>Kalshi %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if games %}
+          {% for g in games %}
+          <tr class="{% if g.trap %}trap{% endif %}">
+            <td>{{ g.rank }}</td>
+            <td>{{ g.game_date }}</td>
+            <td>{{ g.matchup }}</td>
+            <td class="kx-vol">{{ g.volume_fmt }}</td>
+            <td>{{ g.oi_fmt }}</td>
+            <td>{{ g.sides_fmt }}</td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr><td colspan="6">No open NBA Kalshi game markets right now.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

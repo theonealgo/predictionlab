@@ -24,7 +24,7 @@ MODELS = (
     ("trueskill", "Takedown", "trueskill_prob", "trueskill_home_prob"),
     ("elo", "Edge", "elo_prob", "elo_home_prob"),
     ("xgboost", "XSharp", "xgb_prob", "xgboost_home_prob"),
-    ("ensemble", "Sharp Consensus", "ensemble_prob", "win_probability"),
+    ("ensemble", "Market Consensus", "ensemble_prob", "win_probability"),
     ("efficiency", "Efficiency", "efficiency_prob", None),
 )
 
@@ -32,8 +32,9 @@ TEAM_SPORTS = (
     "NFL", "NBA", "MLB", "NHL", "NCAAF", "NCAAB", "NCAAW", "WNBA", "CFL",
 )
 
-# Upcoming locked slate window for the Dogs Predictions board.
-LOOKAHEAD_DAYS = 7
+# Predictions board is today only (owner 2026-11-29). Results still settle
+# older pending rows when a throttled sync runs.
+LOOKAHEAD_DAYS = 0
 
 
 def _main_db() -> str:
@@ -249,10 +250,9 @@ def _spread_dog_rows(sport, game_id, game_date, home, away, row, card, book, sel
     projections = []
     pl = _num(row["lock_pl_spread"] if "lock_pl_spread" in row.keys() else None) or _num(card.get("our_spread"))
     xs = _num(row["lock_xs_spread"] if "lock_xs_spread" in row.keys() else None) or _num(card.get("xgb_spread"))
+    # Spread / total use PL (Efficiency) and XSharp only — not a fake Consensus clone.
     if pl is not None:
         projections.append(("efficiency", "Efficiency", pl))
-        # Prediction Lab line is also how Sharp Consensus spread is graded on cards.
-        projections.append(("ensemble", "Sharp Consensus", pl))
     if xs is not None:
         projections.append(("xgboost", "XSharp", xs))
     out = []
@@ -283,7 +283,7 @@ def _spread_dog_rows(sport, game_id, game_date, home, away, row, card, book, sel
 
 
 def _total_rows(sport, game_id, game_date, home, away, row, card, book, selected_at) -> list[dict]:
-    """Totals are tracked separately (not underdogs)."""
+    """Totals are tracked separately (not underdogs). PL + XSharp only."""
     total = book.get("total")
     if total is None:
         return []
@@ -292,7 +292,6 @@ def _total_rows(sport, game_id, game_date, home, away, row, card, book, selected
     xs = _num(row["lock_xs_total"] if "lock_xs_total" in row.keys() else None) or _num(card.get("xgb_total"))
     if pl is not None:
         projections.append(("efficiency", "Efficiency", pl))
-        projections.append(("ensemble", "Sharp Consensus", pl))
     if xs is not None:
         projections.append(("xgboost", "XSharp", xs))
     out = []
