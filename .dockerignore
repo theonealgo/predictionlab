@@ -15,6 +15,6 @@ ufc_pipeline/database/*.db
 models/**/*.sqlite
 # Keep only the current Vite bundle in the image (index.html must match).
 static/web/assets/index-*.js
-!static/web/assets/index-BGaUmkbR.js
+!static/web/assets/index-DsIqBkG6.js
 agent-transcripts
 *.log

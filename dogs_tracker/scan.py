@@ -32,8 +32,8 @@ TEAM_SPORTS = (
     "NFL", "NBA", "MLB", "NHL", "NCAAF", "NCAAB", "NCAAW", "WNBA", "CFL",
 )
 
-# Predictions board is today only (owner 2026-11-29). Results still settle
-# older pending rows when a throttled sync runs.
+# Predictions board is today only (owner 2026-11-29). Never insert future
+# pending rows — that filled /data/dogs.db and helped crash the disk.
 LOOKAHEAD_DAYS = 0
 
 
@@ -335,14 +335,20 @@ def _grade(market: str, side: str, line, home_score: int, away_score: int) -> st
 def sync(since: str | None = None, until: str | None = None) -> dict:
     """Insert new dog/total selections and settle pending rows. Idempotent.
 
-    Default window includes upcoming locked games (today + LOOKAHEAD) so the
-    Predictions tab can show open underdog picks the same day they lock.
+    Default window = today only for inserts (+ short settle lookback when
+    callers pass since). Never scans 45 days or future dates.
     """
     today = datetime.now(timezone.utc).astimezone().date()
-    until = until or (today + timedelta(days=LOOKAHEAD_DAYS)).isoformat()
-    since = since or (today - timedelta(days=45)).isoformat()
+    today_s = today.isoformat()
+    until = until or today_s
+    since = since or today_s
+    # Hard caps — a bad caller must not re-open the disk bomb.
+    if until > today_s:
+        until = today_s
+    if since > until:
+        since = until
     main = _main_db()
-    inserted = settled = 0
+    inserted = settled = pruned = 0
     with closing(_ro(main)) as src, store.session() as dst:
         books = _load_books(src, since, until)
         marks = ",".join("?" for _ in TEAM_SPORTS)
@@ -385,6 +391,9 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
             picks.extend(_total_rows(
                 row["sport"], row["game_id"], game_date, home, away, row, card, book, selected_at))
             for p in picks:
+                # Hard stop: never store open picks past today.
+                if str(p.get("game_date") or "")[:10] > today.isoformat():
+                    continue
                 cur = dst.execute(
                     """INSERT OR IGNORE INTO dog_picks
                        (sport, game_id, game_date, home_team, away_team, model_id, model_name,
@@ -399,7 +408,6 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
                     ),
                 )
                 inserted += cur.rowcount
-
             # Settle if final
             status = str(row["status"] or "").lower()
             hs, aws = row["home_score"], row["away_score"]
@@ -424,4 +432,35 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
                     (result, profit, int(hs), int(aws), now, pr["id"]),
                 )
                 settled += 1
-    return {"inserted": inserted, "settled": settled, "since": since, "until": until}
+        # Drop any future pending rows left from the old 7-day board.
+        pruned = prune_future_pending(dst)
+    return {
+        "inserted": inserted,
+        "settled": settled,
+        "pruned_future": pruned,
+        "since": since,
+        "until": until,
+    }
+
+
+def prune_future_pending(conn: sqlite3.Connection | None = None) -> int:
+    """Delete pending dog picks after today — they must never sit on /data."""
+    today = datetime.now(timezone.utc).astimezone().date().isoformat()
+    own = conn is None
+    if own:
+        conn = store.connect()
+    try:
+        cur = conn.execute(
+            "DELETE FROM dog_picks WHERE result = 'pending' AND game_date > ?",
+            (today,),
+        )
+        n = int(cur.rowcount or 0)
+        if n:
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error:
+                pass
+        return n
+    finally:
+        if own:
+            conn.close()

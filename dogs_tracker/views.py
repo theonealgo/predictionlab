@@ -14,12 +14,12 @@ bp = Blueprint("dogs_tracker", __name__)
 
 _MARKETS = {
     "": "All markets",
-    "moneyline": "Dog moneyline (+ odds)",
-    "spread": "Dog spread (PL / XSharp)",
-    "total": "Total O/U (PL / XSharp)",
+    "moneyline": "Straight up (underdog ML)",
+    "spread": "Underdog spread (PL or XSharp)",
+    "total": "Total (PL or XSharp)",
 }
 
-_PAGE_SIZE = 50
+_PAGE_SIZE = 10  # selections load on click; keep each fetch tiny
 
 # Same 13 sports as live predictions / site chrome.
 SPORT_TRACK = (
@@ -66,8 +66,21 @@ def _filters():
     sport = (request.args.get("sport") or "").strip().upper()
     model = (request.args.get("model") or "").strip()
     market = (request.args.get("market") or "").strip().lower()
-    start = (request.args.get("start") or "").strip() or (today - timedelta(days=30)).isoformat()
+    # Results default = last 7 days only (never 30 — that loaded thousands of rows).
+    start = (request.args.get("start") or "").strip() or (today - timedelta(days=7)).isoformat()
     end = (request.args.get("end") or "").strip() or today.isoformat()
+    # Cap Results window at 14 days even if someone passes a huge range.
+    try:
+        start_d = date.fromisoformat(start[:10])
+        end_d = date.fromisoformat(end[:10])
+        if end_d < start_d:
+            start_d, end_d = end_d, start_d
+        if (end_d - start_d).days > 14:
+            start_d = end_d - timedelta(days=14)
+        start, end = start_d.isoformat(), end_d.isoformat()
+    except ValueError:
+        start = (today - timedelta(days=7)).isoformat()
+        end = today.isoformat()
     tab = (request.args.get("tab") or "predictions").strip().lower()
     if tab not in ("predictions", "results"):
         tab = "predictions"
@@ -79,7 +92,7 @@ def _filters():
         limit = int(request.args.get("limit") or _PAGE_SIZE)
     except (TypeError, ValueError):
         limit = _PAGE_SIZE
-    limit = max(1, min(limit, 200))
+    limit = max(1, min(limit, 10))
     return sport, model, market, start, end, tab, offset, limit
 
 
@@ -111,10 +124,13 @@ def _summarize(rows) -> dict:
         "losses": losses,
         "pushes": pushes,
         "pending": pending,
+        "graded": wins + losses + pushes,
         "record": f"{wins}-{losses}-{pushes}",
         "win_pct": f"{100 * wins / decided:.1f}%" if decided else "—",
+        "win_rate_num": (100.0 * wins / decided) if decided else 0.0,
         "profit": money.fmt_money(profit) if priced or pushes else "—",
         "profit_cents": profit,
+        "units": profit / float(money.UNIT_STAKE_CENTS),
         "roi": f"{100 * profit / staked:.1f}%" if staked else "—",
         "priced": priced,
         "unpriced": sum(1 for r in rows if r["result"] in ("win", "loss") and r["american_odds"] is None),
@@ -229,15 +245,18 @@ def _view_row(r: dict, run_map: dict) -> dict:
 
 
 def _load_results_rows(sport: str, model: str, market: str, start: str, end: str):
+    """Load Results for one sport + ≤14-day window. Cap rows so RAM stays flat."""
     where = [
         "game_date >= ?",
         "game_date <= ?",
         "NOT (model_id = 'ensemble' AND market IN ('spread', 'total'))",
     ]
     params: list = [start, end]
-    if sport:
-        where.append("sport = ?")
-        params.append(sport)
+    # Sport is required on Results — all-sports dumps are how the disk filled.
+    if not sport:
+        sport = "NBA"
+    where.append("sport = ?")
+    params.append(sport)
     if model:
         where.append("model_id = ?")
         params.append(model)
@@ -245,15 +264,21 @@ def _load_results_rows(sport: str, model: str, market: str, start: str, end: str
         where.append("market = ?")
         params.append(market)
 
-    sql = f"SELECT * FROM dog_picks WHERE {' AND '.join(where)} ORDER BY game_date DESC, id DESC"
+    clause = " AND ".join(where)
+    # Hard cap: never pull more than 2k rows into the request (page still paginates).
+    sql = (
+        f"SELECT * FROM dog_picks WHERE {clause} "
+        f"ORDER BY game_date DESC, id DESC LIMIT 2000"
+    )
     with store.session() as conn:
         rows = [dict(r) for r in conn.execute(sql, params)]
-        sports = [r[0] for r in conn.execute(
-            "SELECT DISTINCT sport FROM dog_picks ORDER BY sport")]
+        sports = list(SPORT_TRACK)
         models = [dict(r) for r in conn.execute(
             "SELECT DISTINCT model_id, model_name FROM dog_picks "
-            "WHERE NOT (model_id = 'ensemble' AND market IN ('spread', 'total')) "
-            "ORDER BY model_name")]
+            "WHERE sport = ? AND NOT (model_id = 'ensemble' AND market IN ('spread', 'total')) "
+            "ORDER BY model_name",
+            (sport,),
+        )]
     return rows, sports, models
 
 
@@ -299,19 +324,31 @@ def dogs_page():
     sport, model, market, start, end, tab, offset, limit = _filters()
     today = date.today()
     today_s = today.isoformat()
-    sport_counts = _today_sport_counts()
-    if tab == "predictions" and not sport:
-        sport = _default_today_sport(sport_counts)
+    # Always drop future pending rows left by the old 7-day Dogs board.
+    try:
+        pruned_future = scan.prune_future_pending()
+    except Exception:
+        pruned_future = 0
 
-    # Cheap window: today for Predictions. Results settle uses a short lookback
-    # and is throttled so a visitor never scans 45 days of the main DB.
-    if tab == "predictions":
+    sport_counts = _today_sport_counts()
+    if not sport:
+        sport = _default_today_sport(sport_counts) or "NBA"
+
+    # Predictions tab: read-only by default (no main-DB scan on every visitor).
+    # Results tab: tiny throttled settle window only. ?refresh=1 forces a sync.
+    force_refresh = (request.args.get("refresh") or "").strip() in ("1", "true", "yes")
+    if tab == "predictions" and not force_refresh:
+        sync_info = {"inserted": 0, "settled": 0, "skipped": True, "read_only": True}
+    elif tab == "predictions":
         sync_info = _maybe_sync(since=today_s, until=today_s)
     else:
         sync_info = _maybe_sync(
-            since=(today - timedelta(days=3)).isoformat(),
+            since=(today - timedelta(days=2)).isoformat(),
             until=today_s,
         )
+    if pruned_future:
+        sync_info = dict(sync_info or {})
+        sync_info["pruned_future"] = pruned_future
 
     dropped = 0
     try:
@@ -322,7 +359,6 @@ def dogs_page():
     if dropped:
         sync_info = dict(sync_info or {})
         sync_info["dropped_fake_consensus"] = dropped
-
     pred_games, pred_sports = _prediction_games(sport, model, market if market != "total" else "")
     pred_days: dict[str, list] = defaultdict(list)
     for g in pred_games:
@@ -343,62 +379,102 @@ def dogs_page():
     rows, sports, models = [], [], []
     view_rows = []
     rows_total = 0
+    # Selections start empty — customer presses Load (offset 0). Never SSR 50 rows.
     next_offset = None
-    by_model = []
+    by_su_model = []
+    by_line_model = []
     by_market = []
+    by_spread_model = []
+    by_total_model = []
+    by_category = {
+        "moneyline": _summarize([]),
+        "spread": _summarize([]),
+        "total": _summarize([]),
+    }
     overall = _summarize([])
     if tab == "results":
         rows, sports, models = _load_results_rows(sport, model, market, start, end)
-        chronological = sorted(rows, key=lambda r: (r["game_date"], r["id"]))
-        running = 0
-        run_map = {}
-        for r in chronological:
-            if r["result"] in ("win", "loss", "push") and r["profit_cents"] is not None:
-                running += int(r["profit_cents"])
-                run_map[r["id"]] = running
-        view_rows = [_view_row(r, run_map) for r in rows[offset: offset + limit]]
         rows_total = len(rows)
-        next_offset = offset + len(view_rows) if offset + len(view_rows) < rows_total else None
-        seen_ids = set()
-        for mid, name in [(m["model_id"], m["model_name"]) for m in models] or [
-            (m[0], m[1]) for m in scan.MODELS
-        ]:
-            if mid in seen_ids:
-                continue
-            seen_ids.add(mid)
-            subset = [r for r in rows if r["model_id"] == mid]
-            if not subset:
-                continue
+        next_offset = 0 if rows_total else None
+        overall = _summarize(rows)
+        ml_all = [r for r in rows if r["market"] == "moneyline"]
+        sp_all = [r for r in rows if r["market"] == "spread"]
+        tot_all = [r for r in rows if r["market"] == "total"]
+        by_category = {
+            "moneyline": {**_summarize(ml_all), "n": len(ml_all), "label": "Underdog Moneyline"},
+            "spread": {**_summarize(sp_all), "n": len(sp_all), "label": "Underdog Spreads"},
+            "total": {**_summarize(tot_all), "n": len(tot_all), "label": "Game Totals (O/U)"},
+        }
+
+        # Straight Up by Model = all 6 models, moneyline underdogs only.
+        # Empty models still appear (0 picks) so the board always shows six rows.
+        ml_rows = [r for r in rows if r["market"] == "moneyline"]
+        for mid, name, _ck, _col in scan.MODELS:
             if model and model != mid:
                 continue
+            subset = [r for r in ml_rows if r["model_id"] == mid]
             summ = _summarize(subset)
-            by_model.append({
+            by_su_model.append({
                 "model_id": mid,
                 "model_name": _display_model_name(mid, name),
                 **summ,
                 "n": len(subset),
             })
-        for key, label in (
-            ("moneyline", "Dog moneyline (+ odds)"),
-            ("spread", "Dog spread (PL / XSharp)"),
-            ("total", "Total O/U (PL / XSharp)"),
+
+        # PL + XSharp line underdogs (spread + total combined per model).
+        # Stored model_id: efficiency = Prediction Lab line, xgboost = XSharp.
+        for mid, label in (("efficiency", "Prediction Lab"), ("xgboost", "XSharp")):
+            if model and model != mid:
+                continue
+            subset = [
+                r for r in rows
+                if r["model_id"] == mid and r["market"] in ("spread", "total")
+            ]
+            if not subset:
+                continue
+            summ = _summarize(subset)
+            by_line_model.append({
+                "model_id": mid,
+                "model_name": label,
+                **summ,
+                "n": len(subset),
+            })
+
+        # By market: PL and XSharp kept separate for spread and for total.
+        for mkt, mid, label, short in (
+            ("spread", "efficiency", "Underdog spread — Prediction Lab", "Prediction Lab"),
+            ("spread", "xgboost", "Underdog spread — XSharp", "XSharp"),
+            ("total", "efficiency", "Total — Prediction Lab", "Prediction Lab"),
+            ("total", "xgboost", "Total — XSharp", "XSharp"),
         ):
-            subset = [r for r in rows if r["market"] == key]
-            by_market.append({"market": key, "label": label, **_summarize(subset), "n": len(subset)})
-        overall = _summarize(rows)
+            if model and model != mid:
+                continue
+            if market and market != mkt:
+                continue
+            subset = [r for r in rows if r["market"] == mkt and r["model_id"] == mid]
+            entry = {
+                "market": mkt,
+                "model_id": mid,
+                "label": label,
+                "model_name": short,
+                **_summarize(subset),
+                "n": len(subset),
+            }
+            by_market.append(entry)
+            if mkt == "spread":
+                by_spread_model.append(entry)
+            else:
+                by_total_model.append(entry)
 
     all_sports = list(SPORT_TRACK)
-    display_models = []
-    seen_m = set()
-    for m in models or [{"model_id": x[0], "model_name": x[1]} for x in scan.MODELS]:
-        mid = m["model_id"]
-        if mid in seen_m:
-            continue
-        seen_m.add(mid)
-        display_models.append({
+    # Always offer all six site models in the filter (not only ones already graded).
+    display_models = [
+        {
             "model_id": mid,
-            "model_name": _display_model_name(mid, m.get("model_name") or ""),
-        })
+            "model_name": _display_model_name(mid, name),
+        }
+        for mid, name, _ck, _col in scan.MODELS
+    ]
 
     return render_template(
         "dogs.html",
@@ -415,8 +491,12 @@ def dogs_page():
         rows_limit=limit,
         rows_next_offset=next_offset,
         overall=overall,
-        by_model=by_model,
+        by_su_model=by_su_model,
+        by_line_model=by_line_model,
         by_market=by_market,
+        by_spread_model=by_spread_model,
+        by_total_model=by_total_model,
+        by_category=by_category,
         sports=all_sports,
         models=display_models,
         markets=_MARKETS,

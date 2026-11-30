@@ -25,8 +25,9 @@ KALSHI_CARD_SPORTS = frozenset({
 })
 
 # Team-sport picks that use the shared pl-pick-v2 card face (NBA/NHL keep their own CSS).
+# Soccer uses the same pl-pick-v2 UI; draw % sits after Prediction Confidence only.
 PICK_V2_SPORTS = frozenset({
-    "NBA", "NHL", "NCAAB", "NCAAW", "NFL", "NCAAF", "CFL", "WNBA", "MLB",
+    "NBA", "NHL", "NCAAB", "NCAAW", "NFL", "NCAAF", "CFL", "WNBA", "MLB", "SOCCER",
 })
 
 _ROOT = Path(__file__).resolve().parents[1]

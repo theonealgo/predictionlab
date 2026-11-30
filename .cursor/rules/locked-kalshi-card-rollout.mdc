@@ -9,6 +9,9 @@ Owner 2026-11-29: Kalshi + pick-v2 rollout completed for the named order
 (NCAAB → NCAAW → Soccer → NFL → NCAAF → Tennis → UFC → CFL → Golf
 volume board → MLB/WNBA off-season wiring). All sports locked again.
 
+Owner 2026-11-29 (evening): soccer moved onto shared pl-pick-v2 (Draw after
+Prediction Confidence). Miss closed — locked again.
+
 Do not reopen a sport without the owner naming it. Shared Kalshi /
 pick-v2 module edits must not change locked sports' HTML faces.
 

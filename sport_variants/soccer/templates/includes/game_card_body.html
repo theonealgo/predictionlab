@@ -166,22 +166,50 @@
 {% else %}
 {# ── Picks cards: new face + expandable details ── #}
 {% set _face_raw = card.face_model_label if card.face_model_label is defined and card.face_model_label is not none else '' %}{% set _face_label = '' if (_face_raw|string)|trim|lower in ['none', 'null', 'n/a', 'nan'] else _face_raw %}
-{% set _fh = card.face_home_prob if card.face_home_prob is defined and card.face_home_prob is not none else none %}
-{% set _fa = card.face_away_prob if card.face_away_prob is defined and card.face_away_prob is not none else none %}
-{% if _fh is none and card.ens_prob is defined and card.ens_prob is not none %}
-{% set _ens_pct = card.ens_prob|float %}
-{% set _fh = (_ens_pct * 100) if _ens_pct <= 1 else _ens_pct %}
+{% set _face = namespace(fh=none, fa=none, soccer_draw=false) %}
+{% set _face.fh = card.face_home_prob if card.face_home_prob is defined and card.face_home_prob is not none else none %}
+{% set _face.fa = card.face_away_prob if card.face_away_prob is defined and card.face_away_prob is not none else none %}
+{# Soccer 1X2: prefer stored H/A win probs when face % was never painted. #}
+{% if sport == 'SOCCER' and _face.fh is none and card.home_win_prob is defined and card.home_win_prob is not none %}
+  {% set _tmp = card.home_win_prob|float %}
+  {% set _face.fh = ((_tmp * 100)|round(1)) if _tmp <= 1 else (_tmp|round(1)) %}
 {% endif %}
-{% if _fa is none and _fh is not none %}
-{% set _fa = (100 - _fh|float)|round(1) %}
+{% if sport == 'SOCCER' and _face.fa is none and card.away_win_prob is defined and card.away_win_prob is not none %}
+  {% set _tmp = card.away_win_prob|float %}
+  {% set _face.fa = ((_tmp * 100)|round(1)) if _tmp <= 1 else (_tmp|round(1)) %}
 {% endif %}
+{% if _face.fh is none and card.ens_prob is defined and card.ens_prob is not none %}
+  {% set _ens_pct = card.ens_prob|float %}
+  {% set _face.fh = (_ens_pct * 100) if _ens_pct <= 1 else _ens_pct %}
+{% elif _face.fh is none and card.ensemble_prob is defined and card.ensemble_prob is not none %}
+  {% set _ens_pct = card.ensemble_prob|float %}
+  {% set _face.fh = (_ens_pct * 100) if _ens_pct <= 1 else _ens_pct %}
+{% endif %}
+{% if _face.fa is none and _face.fh is not none %}
+  {% set _face.fa = (100 - _face.fh|float)|round(1) %}
+{% endif %}
+{% set _fh = _face.fh %}
+{% set _fa = _face.fa %}
 {% set _ens_ok = card.ens_correct if card.ens_correct is defined else none %}
 {% set _pick_s = (_chart_pick|string)|trim if (_chart_pick is defined and _chart_pick) else '' %}
 {% set _away_short = (team_short(away_id)|string)|trim %}
 {% set _home_short = (team_short(home_id)|string)|trim %}
+{# Soccer: Draw under VS only when PL projected scores match, or Kalshi is ~50/50. #}
+{% if sport == 'SOCCER' %}
+  {% if _pl_ah is not none and _pl_hh is not none and (_pl_ah|float) == (_pl_hh|float) %}
+    {% set _face.soccer_draw = true %}
+  {% elif card.kalshi is defined and card.kalshi %}
+    {% set _kx_a = card.kalshi.away.prob if card.kalshi.away is defined and card.kalshi.away.prob is defined else none %}
+    {% set _kx_h = card.kalshi.home.prob if card.kalshi.home is defined and card.kalshi.home.prob is defined else none %}
+    {% if _kx_a is not none and _kx_h is not none and ((_kx_a|float) - 50)|abs <= 1.0 and ((_kx_h|float) - 50)|abs <= 1.0 %}
+      {% set _face.soccer_draw = true %}
+    {% endif %}
+  {% endif %}
+{% endif %}
+{% set _soccer_face_draw = _face.soccer_draw %}
 {% set _face_tie = _fa is none or _fh is none or _fa == _fh %}
-{% set _away_favored = (_fa is not none and _fh is not none and _fa > _fh) or (_face_tie and _pick_s != '' and _pick_s == _away_short) %}
-{% set _home_favored = (_fh is not none and _fa is not none and _fh > _fa) or (_face_tie and _pick_s != '' and _pick_s == _home_short and not _away_favored) %}
+{% set _away_favored = (not _soccer_face_draw) and ((_fa is not none and _fh is not none and _fa > _fh) or (_face_tie and _pick_s != '' and _pick_s == _away_short)) %}
+{% set _home_favored = (not _soccer_face_draw) and ((_fh is not none and _fa is not none and _fh > _fa) or (_face_tie and _pick_s != '' and _pick_s == _home_short and not _away_favored)) %}
 {# Market underdog from books ML: +price is dog; if both negative, less-negative is dog. #}
 {% set _mkt = namespace(away_dog=false, home_dog=false) %}
 {% if bk_away is not none and bk_home is not none %}
@@ -199,7 +227,7 @@
 {% set _game_day = (card.game_date|string)[:10] if card.game_date is defined and card.game_date else '' %}
 {% set _books_later = (not is_final) and _game_day|length == 10 and today_date is defined and _game_day != (today_date|string)[:10] %}
 {% set _books_na_tip = 'Odds are posted the day before or the day of the contest. Check back on game date.' %}
-{% set _picks_v2 = (sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'CFL', 'WNBA', 'MLB'] and not is_results) %}
+{% set _picks_v2 = (sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'CFL', 'WNBA', 'MLB', 'SOCCER'] and not is_results) %}
 {% if sport == 'NBA' %}
 {% set _v2 = 'nba' %}
 {% elif sport == 'NHL' %}
@@ -209,11 +237,15 @@
 {% endif %}
 
 {% if _picks_v2 %}
-{# NBA/NHL picks-only face (v2). Results cards keep the shared face below. #}
+{# Shared picks-only face (v2). Results cards keep the shared face below. #}
 <div class="{{ _v2 }}-pick-v2">
 <header class="pick-card-header">
     <div class="{{ _v2 }}-v2-head-left">
+        {% if sport == 'SOCCER' and card.league is defined and card.league %}
+        <span class="league-badge">{{ card.league }}</span>
+        {% else %}
         <span class="league-badge">{{ sport_info.name if sport_info is defined else sport }}</span>
+        {% endif %}
         <div class="{{ _v2 }}-v2-matchup-title">{{ away_id }} <span class="vs">vs</span> {{ home_id }}</div>
     </div>
     <span class="game-time">{% if is_final %}FINAL{% elif card.game_time is defined and card.game_time %}{{ card.game_time }}{% else %}Upcoming{% endif %}</span>
@@ -224,7 +256,7 @@
         <div class="{{ _v2 }}-v2-team-top">
             <img class="team-logo" src="{{ team_logo_url(sport, away_id) }}" alt="" width="44" height="44" loading="lazy">
             <div class="{{ _v2 }}-v2-team-meta">
-                <span class="{{ _v2 }}-v2-role">{% if _away_favored %}Consensus Pick{% elif _mkt.away_dog %}Underdog{% elif _mkt.home_dog %}Favorite{% else %}Even{% endif %}</span>
+                <span class="{{ _v2 }}-v2-role">{% if _soccer_face_draw %}Even{% elif _away_favored %}Consensus Pick{% elif _mkt.away_dog %}Underdog{% elif _mkt.home_dog %}Favorite{% else %}Even{% endif %}</span>
                 <div class="team-name">{{ away_id }}</div>
             </div>
         </div>
@@ -241,12 +273,17 @@
             </div>
         </div>
     </div>
-    <div class="matchup-at"><span class="{{ _v2 }}-v2-vs-pill">VS</span></div>
+    <div class="matchup-at{% if _soccer_face_draw %} is-draw{% endif %}">
+        <span class="{{ _v2 }}-v2-vs-pill">VS</span>
+        {% if _soccer_face_draw %}
+        <span class="{{ _v2 }}-v2-draw-dot" title="Draw">Draw</span>
+        {% endif %}
+    </div>
     <div class="team-slot {% if _home_favored %}favored{% endif %}">
         <div class="{{ _v2 }}-v2-team-top">
             <img class="team-logo" src="{{ team_logo_url(sport, home_id) }}" alt="" width="44" height="44" loading="lazy">
             <div class="{{ _v2 }}-v2-team-meta">
-                <span class="{{ _v2 }}-v2-role">{% if _home_favored %}Consensus Pick{% elif _mkt.home_dog %}Underdog{% elif _mkt.away_dog %}Favorite{% else %}Even{% endif %}</span>
+                <span class="{{ _v2 }}-v2-role">{% if _soccer_face_draw %}Even{% elif _home_favored %}Consensus Pick{% elif _mkt.home_dog %}Underdog{% elif _mkt.away_dog %}Favorite{% else %}Even{% endif %}</span>
                 <div class="team-name">{{ home_id }}</div>
             </div>
         </div>
@@ -497,7 +534,10 @@
     {% endif %}
 
     <div class="pick-conf-bar">
-        {% if _picks_v2 %}
+        {% if _picks_v2 and sport == 'NFL' %}
+        {# NFL: no Models Favor badge — Efficiency fills after render so N/M was wrong. #}
+        <div class="pick-conf-title">Prediction Confidence (6-Model Consensus)</div>
+        {% elif _picks_v2 %}
         <div class="pick-conf-title-row">
             <div class="pick-conf-title">Prediction Confidence (6-Model Consensus)</div>
             {% set _favor_home = namespace(n=0) %}

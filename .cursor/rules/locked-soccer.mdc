@@ -30,4 +30,6 @@ Owner 2026-11-02: checker had no fails for SOCCER. Miss closed — locked. Do no
 
 Owner 2026-11-29: Kalshi chip (EPL + other league series) on soccer cards; soccer keeps its own card template (not pick-v2). Miss closed — locked.
 
+Owner 2026-11-29 (evening): soccer picks cards use shared pl-pick-v2 UI + Kalshi; Draw % sits after Prediction Confidence only (projected score / Kalshi unchanged). Miss closed — locked.
+
 Do not put lock text on user-facing HTML.

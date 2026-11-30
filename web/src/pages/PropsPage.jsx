@@ -62,20 +62,10 @@ export default function PropsPage() {
     setResultPropType('all');
   }, [day, resultWindow, league, model, resultSide]);
 
-  // Choosing a sport loads the latest night with records (API picks the day when
-  // results_date was not set). An explicit past date always wins; future is cleared.
+  // Never auto-fetch results/props — only Load props / Load results buttons arm a query.
   useEffect(() => {
-    if (!league) return undefined;
-    const today = todayET();
-    const loadDay = day && day <= today ? day : null;
-    if (day && day > today) setDay('');
-    setResultsError('');
-    setResultsQuery({ league, day: loadDay, window: resultWindow, n: Date.now() });
-    // #region agent log
-    fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H1-H2',location:'PropsPage.jsx:league-day-effect',message:'results query armed',data:{league,day,loadDay,resultWindow,today},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
-    return undefined;
-  }, [league, day, resultWindow]);
+    if (day && day > todayET()) setDay('');
+  }, [day]);
 
   useEffect(() => {
     let alive = true;
@@ -153,14 +143,7 @@ export default function PropsPage() {
         const past = (data?.dates || []).find((stamp) => stamp && stamp <= today);
         const graded = data?.result_date && data.result_date <= today ? data.result_date : null;
         const newest = graded || past || null;
-        // #region agent log
-        fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H2',location:'PropsPage.jsx:results-loaded',message:'auto date pick',data:{today,apiResultDate:data?.result_date,datesHead:(data?.dates||[]).slice(0,5),past,graded,newest,modelCount:(data?.models||[]).length,itemCount:(data?.items||[]).length,propTypes:[...new Set((data?.items||[]).map(r=>r.prop_type).filter(Boolean))].slice(0,8)},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
         if (newest) setDay(newest);
-      } else {
-        // #region agent log
-        fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H1',location:'PropsPage.jsx:results-loaded',message:'explicit day load',data:{day:resultsQuery.day,apiResultDate:data?.result_date,itemCount:(data?.items||[]).length,models:(data?.models||[]).map(m=>({id:m.id,name:m.name,decided:m.decided}))},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
       }
     }).catch(() => { if (alive) setResultsError('Could not load recorded results. Please retry.'); });
     return () => { alive = false; };
@@ -249,13 +232,6 @@ export default function PropsPage() {
     });
   }, [boardFiltered, results]);
 
-  useEffect(() => {
-    if (!results) return undefined;
-    // #region agent log
-    fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'42a59c'},body:JSON.stringify({sessionId:'42a59c',hypothesisId:'H3',location:'PropsPage.jsx:summaries-effect',message:'board vs market filter counts',data:{model,resultPropType,resultSide,boardN:boardFiltered.length,filteredN:filtered.length,apiModels:(results?.models||[]).map(m=>({id:m.id,wins:m.wins,losses:m.losses,decided:m.decided})),modelSummaries:modelSummaries.map(m=>({id:m.id,wins:m.wins,losses:m.losses,captured:m.captured})),typeRows:visibleTypeSummaries.slice(0,8).map(t=>({model:t.model_name,prop:t.prop_type,wins:t.wins,pending:t.pending,decided:t.decided}))},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
-    return undefined;
-  }, [results, model, resultPropType, resultSide, boardFiltered.length, filtered.length, modelSummaries, visibleTypeSummaries]);
   const firstModelDate = (results?.models || [])
     .filter(item => (model === 'all' ? !item.id.startsWith('pl_') : item.id === model))
     .map(item => item.first_recorded_date).filter(Boolean).sort()[0];
@@ -302,7 +278,14 @@ export default function PropsPage() {
       <main className={`pl-center pp-hub-main${pane !== 'props' ? ' pl-mobile-hidden' : ''}`}>
         <h1 className="pl-title">{league ? `${nameOf(league)} Props` : 'Sports Props'}</h1>
         <div className="pp-hub-filters pp-hub-navigation">
-          <label>Sport<select aria-label="Props sport" value={league} onChange={(e) => { setLeague(e.target.value); setSelectedGame(''); }}>
+          <label>Sport<select aria-label="Props sport" value={league} onChange={(e) => {
+            setLeague(e.target.value);
+            setSelectedGame('');
+            setPropsQuery(null);
+            setFeed(null);
+            setResultsQuery(null);
+            setResults(null);
+          }}>
             <option value="">Choose a sport</option>
             {SPORTS.map(code => {
               const count = sportCounts[code];
@@ -313,7 +296,11 @@ export default function PropsPage() {
             })}
           </select></label>
           <label>Props date<input aria-label="Props date" type="date" value={propsDay} onChange={(e) => {
-            if (e.target.value) setPropsDay(e.target.value);
+            if (e.target.value) {
+              setPropsDay(e.target.value);
+              setPropsQuery(null);
+              setFeed(null);
+            }
           }} /></label>
         </div>
         {gate || <>
@@ -391,15 +378,25 @@ export default function PropsPage() {
             <label>Sport<select aria-label="Prop results sport" value={league} onChange={(e) => {
               setLeague(e.target.value);
               setSelectedGame('');
+              setResultsQuery(null);
+              setResults(null);
             }}>
               <option value="">Choose a sport</option>
               {SPORTS.map((code) => <option key={code} value={code}>{nameOf(code)}</option>)}
             </select></label>
             <label>Date<input aria-label="Prop results date" type="date" max={todayET()} value={day} onChange={(e) => {
               const next = e.target.value;
-              if (next && next <= todayET()) setDay(next);
+              if (next && next <= todayET()) {
+                setDay(next);
+                setResultsQuery(null);
+                setResults(null);
+              }
             }} /></label>
-            <label>Range<select aria-label="Prop results period" value={resultWindow} onChange={e => setResultWindow(e.target.value)}>
+            <label>Range<select aria-label="Prop results period" value={resultWindow} onChange={e => {
+              setResultWindow(e.target.value);
+              setResultsQuery(null);
+              setResults(null);
+            }}>
               <option value="night">This date only</option><option value="7">7 days ending this date</option>
               <option value="30">30 days ending this date</option><option value="season">Season through this date</option>
             </select></label>

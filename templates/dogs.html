@@ -56,29 +56,104 @@
 .dg-track a span{font-size:.68rem;color:#64748b;font-variant-numeric:tabular-nums}
 .dg-track a.is-active{background:#0f172a;border-color:#0f172a;color:#fff}
 .dg-track a.is-active span{color:#cbd5e1}
+
+/* ── Results ledger layout ── */
+.dg-res-page{max-width:1180px;margin:0 auto;padding:18px 16px 48px;color:#0f172a}
+.dg-res-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #e2e8f0}
+.dg-res-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.dg-res-brand img{height:28px;width:auto;display:block}
+.dg-res-brand-text{min-width:0}
+.dg-res-brand-text strong{display:block;font-size:.95rem;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.dg-res-brand-text span{display:block;font-size:.78rem;color:#64748b;margin-top:2px}
+.dg-res-toggle{display:inline-flex;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:3px;gap:2px}
+.dg-res-toggle a{padding:8px 16px;border-radius:999px;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-decoration:none;color:#64748b}
+.dg-res-toggle a.is-active{background:#0f172a;color:#fff}
+.dg-res-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 18px}
+.dg-res-head h1{font-size:2rem;font-weight:800;letter-spacing:-.02em;margin:0;text-align:left;line-height:1.15}
+.dg-res-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.dg-res-panel{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-res-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end}
+.dg-res-filters label{display:block;font-size:.68rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:5px}
+.dg-res-filters select,.dg-res-filters input{width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;background:#fff;color:#0f172a}
+.dg-res-pills{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #f1f5f9}
+.dg-res-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:.78rem;font-weight:700;text-decoration:none;cursor:pointer}
+.dg-res-pill.is-active{background:#0f172a;border-color:#0f172a;color:#fff}
+.dg-res-pill-count{display:inline-flex;min-width:1.4em;justify-content:center;padding:0 5px;border-radius:999px;background:rgba(148,163,184,.25);font-size:.7rem}
+.dg-res-pill.is-active .dg-res-pill-count{background:rgba(255,255,255,.2)}
+.dg-res-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
+.dg-res-reset{font-size:.82rem;font-weight:600;color:#64748b;text-decoration:none}
+.dg-res-reset:hover{color:#0f172a}
+.dg-res-btn{padding:9px 16px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-weight:700;font-size:.88rem;cursor:pointer}
+.dg-res-btn:hover{background:#1d4ed8}
+.dg-res-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.dg-res-kpi{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 14px 12px;box-shadow:0 1px 2px rgba(15,23,42,.04);border-top:3px solid #cbd5e1}
+.dg-res-kpi.k-record{border-top-color:#64748b}
+.dg-res-kpi.k-win{border-top-color:#2563eb}
+.dg-res-kpi.k-profit{border-top-color:#059669}
+.dg-res-kpi.k-roi{border-top-color:#0d9488}
+.dg-res-kpi.k-pending{border-top-color:#f59e0b}
+.dg-res-kpi .k{font-size:.68rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.dg-res-kpi .v{font-size:1.35rem;font-weight:800;margin-top:6px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.dg-res-kpi .s{font-size:.75rem;color:#94a3b8;margin-top:4px}
+.dg-res-bar{height:6px;border-radius:999px;background:#e2e8f0;margin-top:10px;overflow:hidden}
+.dg-res-bar > i{display:block;height:100%;border-radius:999px;background:#2563eb}
+.dg-res-cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.dg-res-cat{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-res-cat h3{margin:0 0 10px;font-size:.82rem;font-weight:800;letter-spacing:.02em}
+.dg-res-cat-row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.dg-res-cat .rec{font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums}
+.dg-res-cat .pct{font-size:.78rem;color:#64748b}
+.dg-res-cat .pl{margin-top:8px;font-size:1.05rem;font-weight:800;font-variant-numeric:tabular-nums}
+.dg-res-table-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-res-table-card h2{margin:0;padding:14px 16px 12px;font-size:.95rem;font-weight:800}
+.dg-res-table-card .dg-muted{padding:0 16px 10px;margin:0}
+.dg-res-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.dg-res-table{width:100%;border-collapse:collapse;font-size:.86rem}
+.dg-res-table thead th{background:#0f172a;color:#fff;font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:10px 12px;text-align:left;white-space:nowrap}
+.dg-res-table tbody td{padding:11px 12px;border-bottom:1px solid #f1f5f9;vertical-align:middle;font-variant-numeric:tabular-nums}
+.dg-res-table tbody tr:last-child td{border-bottom:0}
+.dg-res-table tbody tr:hover td{background:#f8fafc}
+.dg-res-model{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.dg-res-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8}
+.dg-res-dot.m-efficiency,.dg-res-dot.m-prediction-lab{background:#22c55e}
+.dg-res-dot.m-edge{background:#3b82f6}
+.dg-res-dot.m-grinder2{background:#a855f7}
+.dg-res-dot.m-takedown{background:#f59e0b}
+.dg-res-dot.m-xgboost,.dg-res-dot.m-xsharp{background:#ef4444}
+.dg-res-dot.m-ensemble{background:#64748b}
+.dg-res-sel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#0f172a;color:#fff;padding:14px 16px}
+.dg-res-sel-head h2{margin:0;font-size:.95rem;font-weight:800;color:#fff}
+.dg-res-sel-head .dg-muted{color:#94a3b8;padding:0;margin:0}
+.dg-res-sel-body{padding:0}
+.dg-res-empty{padding:28px 16px;text-align:center;color:#64748b;font-size:.9rem}
+.dg-res-sel-foot{padding:14px 16px;border-top:1px solid #f1f5f9;display:flex;flex-direction:column;align-items:center;gap:10px}
+@media(max-width:900px){
+  .dg-res-kpis,.dg-res-cats,.dg-res-grid2,.dg-res-filters{grid-template-columns:1fr 1fr}
+  .dg-res-actions{margin-left:0;width:100%}
+}
 @media(max-width:800px){
   .dg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dg-filters{grid-template-columns:1fr 1fr}
 }
+@media(max-width:560px){
+  .dg-res-kpis,.dg-res-cats,.dg-res-grid2,.dg-res-filters{grid-template-columns:1fr}
+  .dg-res-head h1{font-size:1.55rem}
+}
 </style>
 {% endblock %}
 {% block content %}
+{% if tab == 'predictions' %}
 <div class="dg-wrap">
   <h1>Dogs</h1>
   <p class="dg-lead">
-    {% if tab == 'predictions' %}
     Today’s underdog model selections. Choose a sport on the track — games for that league render underneath. Totals stay on Results.
-    {% else %}
-    Graded dog moneyline picks from every model, plus PL / XSharp dog spreads and totals. A row appears only when that model’s pick was the underdog (or a total side) — not one row per model per game. Profit uses a flat {{ unit }} unit and the odds saved with the pick — never invented later.
-    {% endif %}
   </p>
 
   <nav class="dg-tabs" aria-label="Dogs views">
-    <a class="{% if tab == 'predictions' %}is-active{% endif %}" href="/dogs?tab=predictions{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market and filters.market != 'total' %}&market={{ filters.market }}{% endif %}">Predictions</a>
-    <a class="{% if tab == 'results' %}is-active{% endif %}" href="/dogs?tab=results{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market %}&market={{ filters.market }}{% endif %}{% if filters.start %}&start={{ filters.start }}{% endif %}{% if filters.end %}&end={{ filters.end }}{% endif %}">Results</a>
+    <a class="is-active" href="/dogs?tab=predictions{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market and filters.market != 'total' %}&market={{ filters.market }}{% endif %}">Predictions</a>
+    <a href="/dogs?tab=results{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market %}&market={{ filters.market }}{% endif %}{% if filters.start %}&start={{ filters.start }}{% endif %}{% if filters.end %}&end={{ filters.end }}{% endif %}">Results</a>
   </nav>
 
-  {% if tab == 'predictions' %}
   <div class="dg-track-wrap">
     <div class="dg-track-label">Sports · today</div>
     <nav class="dg-track" aria-label="Sports">
@@ -122,123 +197,260 @@
     </div>
   </section>
   {% endfor %}
+</div>
 
-  {% else %}
-  <div class="dg-note">
-    <strong>Dog moneyline</strong> = model picked the plus-money side.
-    <strong>Dog spread</strong> = PL or XSharp projected the plus-number side to cover (favorites are not listed).
-    <strong>Total</strong> = PL / XSharp Over or Under vs the book line.
-    Missing book juice shows as <strong>Unavailable</strong> and is left out of ROI (we never invent prices).
+{% else %}
+{% set market_count = ([by_category.moneyline.n > 0, by_category.spread.n > 0, by_category.total.n > 0]|select|list|length) %}
+<div class="dg-res-page">
+  <div class="dg-res-top">
+    <div class="dg-res-brand">
+      <img src="/static/pl-logo.svg" alt="PredictionLab.io" width="120" height="28">
+      <div class="dg-res-brand-text">
+        <strong>PredictionLab.io</strong>
+        <span>Underdog Performance &amp; ROI Ledger</span>
+      </div>
+    </div>
+    <nav class="dg-res-toggle" aria-label="Dogs views">
+      <a href="/dogs?tab=predictions{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}">Predictions</a>
+      <a class="is-active" href="/dogs?tab=results{% if filters.sport %}&sport={{ filters.sport }}{% endif %}{% if filters.model %}&model={{ filters.model }}{% endif %}{% if filters.market %}&market={{ filters.market }}{% endif %}{% if filters.start %}&start={{ filters.start }}{% endif %}{% if filters.end %}&end={{ filters.end }}{% endif %}">Results</a>
+    </nav>
   </div>
 
-  <section class="dg-card">
-    <form class="dg-filters" method="get" action="/dogs">
+  <header class="dg-res-head">
+    <h1>Dogs Results</h1>
+    <span class="dg-res-badge">Verified {{ unit }} flat-unit ledger</span>
+  </header>
+
+  <section class="dg-res-panel">
+    <form method="get" action="/dogs" id="dg-res-form">
       <input type="hidden" name="tab" value="results">
-      <div>
-        <label for="sport">Sport</label>
-        <select id="sport" name="sport">
-          <option value="">All sports</option>
-          {% for s in sports %}
-          <option value="{{ s }}" {% if filters.sport == s %}selected{% endif %}>{{ s }}</option>
-          {% endfor %}
-        </select>
+      <div class="dg-res-filters">
+        <div>
+          <label for="sport">Sport</label>
+          <select id="sport" name="sport">
+            {% for s in sports %}
+            <option value="{{ s }}" {% if filters.sport == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="model">Model</label>
+          <select id="model" name="model">
+            <option value="">All Models</option>
+            {% for m in models %}
+            <option value="{{ m.model_id }}" {% if filters.model == m.model_id %}selected{% endif %}>{{ m.model_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="market">Market</label>
+          <select id="market" name="market">
+            {% for key, label in markets.items() %}
+            <option value="{{ key }}" {% if filters.market == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="start">From</label>
+          <input id="start" type="date" name="start" value="{{ filters.start }}">
+        </div>
+        <div>
+          <label for="end">To</label>
+          <input id="end" type="date" name="end" value="{{ filters.end }}">
+        </div>
       </div>
-      <div>
-        <label for="model">Model</label>
-        <select id="model" name="model">
-          <option value="">All models</option>
-          {% for m in models %}
-          <option value="{{ m.model_id }}" {% if filters.model == m.model_id %}selected{% endif %}>{{ m.model_name }}</option>
-          {% endfor %}
-        </select>
+      <div class="dg-res-pills">
+        <button type="button" class="dg-res-pill {% if not filters.market %}is-active{% endif %}" data-market="">
+          All Markets <span class="dg-res-pill-count">{{ market_count }}</span>
+        </button>
+        <button type="button" class="dg-res-pill {% if filters.market == 'moneyline' %}is-active{% endif %}" data-market="moneyline">Underdog Moneyline</button>
+        <button type="button" class="dg-res-pill {% if filters.market == 'spread' %}is-active{% endif %}" data-market="spread">Underdog Spreads</button>
+        <button type="button" class="dg-res-pill {% if filters.market == 'total' %}is-active{% endif %}" data-market="total">Game Totals (O/U)</button>
+        <div class="dg-res-actions">
+          <button class="dg-res-btn" type="submit">Apply Filters</button>
+          <a class="dg-res-reset" href="/dogs?tab=results&amp;sport={{ filters.sport or 'NBA' }}">Reset</a>
+        </div>
       </div>
-      <div>
-        <label for="market">Market</label>
-        <select id="market" name="market">
-          {% for key, label in markets.items() %}
-          <option value="{{ key }}" {% if filters.market == key %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="start">From</label>
-        <input id="start" type="date" name="start" value="{{ filters.start }}">
-      </div>
-      <div>
-        <label for="end">To</label>
-        <input id="end" type="date" name="end" value="{{ filters.end }}">
-      </div>
-      <div><button class="dg-btn" type="submit">Apply</button></div>
     </form>
+    <script>
+    (function () {
+      var form = document.getElementById('dg-res-form');
+      var sel = document.getElementById('market');
+      if (!form || !sel) return;
+      form.querySelectorAll('.dg-res-pill[data-market]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          sel.value = btn.getAttribute('data-market') || '';
+          form.submit();
+        });
+      });
+    })();
+    </script>
   </section>
 
-  <section class="dg-card">
-    <h2>Overall (filtered)</h2>
-    <div class="dg-kpis">
-      <div class="dg-kpi"><div class="k">Record</div><div class="v">{{ overall.record }}</div></div>
-      <div class="dg-kpi"><div class="k">Win %</div><div class="v">{{ overall.win_pct }}</div></div>
-      <div class="dg-kpi"><div class="k">Profit / loss</div><div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{{ overall.profit }}</div></div>
-      <div class="dg-kpi"><div class="k">ROI</div><div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{{ overall.roi }}</div></div>
-      <div class="dg-kpi"><div class="k">Pending</div><div class="v">{{ overall.pending }}</div></div>
+  <section class="dg-res-kpis" aria-label="Overall results">
+    <div class="dg-res-kpi k-record">
+      <div class="k">Graded Record</div>
+      <div class="v">{{ overall.record }}</div>
+      <div class="s">{{ overall.graded }} graded decisions</div>
     </div>
-    {% if overall.unpriced %}
-    <p class="dg-muted" style="margin-top:8px;">{{ overall.unpriced }} settled pick(s) had no saved odds and are excluded from ROI.</p>
-    {% endif %}
+    <div class="dg-res-kpi k-win">
+      <div class="k">Win Rate</div>
+      <div class="v">{{ overall.win_pct }}</div>
+      <div class="dg-res-bar" aria-hidden="true"><i style="width:{{ overall.win_rate_num|round(1) }}%"></i></div>
+    </div>
+    <div class="dg-res-kpi k-profit">
+      <div class="k">Net Profit / Loss</div>
+      <div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{% if overall.profit_cents > 0 %}+{% endif %}{{ overall.profit }}</div>
+      <div class="s">{% if overall.priced or overall.pushes %}{% if overall.units > 0 %}+{% endif %}{{ '%.2f'|format(overall.units) }} units{% else %}—{% endif %}</div>
+    </div>
+    <div class="dg-res-kpi k-roi">
+      <div class="k">Return on Investment</div>
+      <div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{% if overall.roi != '—' and overall.profit_cents > 0 %}+{% endif %}{{ overall.roi }}</div>
+      <div class="s">Verified odds only</div>
+    </div>
+    <div class="dg-res-kpi k-pending">
+      <div class="k">Pending</div>
+      <div class="v">{{ overall.pending }}</div>
+      <div class="s">Awaiting final score</div>
+    </div>
+  </section>
+  {% if overall.unpriced %}
+  <p class="dg-muted" style="margin:-8px 0 14px;">{{ overall.unpriced }} settled pick(s) had no saved odds and are excluded from ROI.</p>
+  {% endif %}
+
+  <section class="dg-res-cats" aria-label="By market type">
+    {% for key in ['moneyline', 'spread', 'total'] %}
+    {% set c = by_category[key] %}
+    <article class="dg-res-cat">
+      <h3>{{ c.label }}</h3>
+      <div class="dg-res-cat-row">
+        <span class="rec">{{ c.record }}</span>
+        <span class="pct">{{ c.win_pct }}</span>
+      </div>
+      <div class="pl {% if c.profit_cents > 0 %}dg-pos{% elif c.profit_cents < 0 %}dg-neg{% endif %}">
+        {% if c.n == 0 %}—{% else %}{% if c.profit_cents > 0 %}+{% endif %}{{ c.profit }}{% endif %}
+      </div>
+    </article>
+    {% endfor %}
   </section>
 
-  <section class="dg-card">
-    <h2>By model</h2>
-    <p class="dg-muted" style="margin:0 0 8px;">Only models that actually picked a dog (or a PL / XSharp total) in this filter. A model that always sided with the favorite will not appear.</p>
+  <section class="dg-res-table-card">
+    <h2>Underdog Moneyline — Straight Up by Model</h2>
+    <p class="dg-muted">Plus-money straight-up record in this filter.</p>
     <div class="dg-scroll">
-      <table class="dg-table">
-        <thead><tr><th>Model</th><th>Picks</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th></tr></thead>
-        <tbody>
-        {% for m in by_model %}
+      <table class="dg-res-table">
+        <thead>
           <tr>
-            <td>{{ m.model_name }}</td>
+            <th>Model</th><th>Predictions</th><th>Record (W-L-P)</th><th>Win %</th><th>Profit ($100U)</th><th>ROI</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for m in by_su_model %}
+          <tr>
+            <td>
+              <span class="dg-res-model">
+                <span class="dg-res-dot m-{{ m.model_id }}"></span>
+                {{ m.model_name }}
+              </span>
+            </td>
             <td>{{ m.n }}</td>
             <td>{{ m.record }}</td>
             <td>{{ m.win_pct }}</td>
-            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.profit }}</td>
-            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.roi }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.profit_cents > 0 %}+{% endif %}{{ m.profit }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.roi != '—' and m.profit_cents > 0 %}+{% endif %}{{ m.roi }}</td>
           </tr>
         {% else %}
-          <tr><td colspan="6" class="dg-muted">No selections in this range.</td></tr>
+          <tr><td colspan="6" class="dg-muted">No underdog moneyline picks in this range.</td></tr>
         {% endfor %}
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="dg-card">
-    <h2>By market</h2>
-    <div class="dg-scroll">
-      <table class="dg-table">
-        <thead><tr><th>Market</th><th>Picks</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th></tr></thead>
-        <tbody>
-        {% for m in by_market %}
-          <tr>
-            <td>{{ m.label }}</td>
-            <td>{{ m.n }}</td>
-            <td>{{ m.record }}</td>
-            <td>{{ m.win_pct }}</td>
-            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.profit }}</td>
-            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{{ m.roi }}</td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <div class="dg-res-grid2">
+    <section class="dg-res-table-card" style="margin-bottom:0">
+      <h2>Underdog Spreads</h2>
+      <p class="dg-muted">Prediction Lab &amp; XSharp dog sides only.</p>
+      <div class="dg-scroll">
+        <table class="dg-res-table">
+          <thead>
+            <tr>
+              <th>Model</th><th>Predictions</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for m in by_spread_model %}
+            <tr>
+              <td>
+                <span class="dg-res-model">
+                  <span class="dg-res-dot m-{{ m.model_id }}"></span>
+                  {{ m.model_name }}
+                </span>
+              </td>
+              <td>{{ m.n }}</td>
+              <td>{{ m.record }}</td>
+              <td>{{ m.win_pct }}</td>
+              <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.n and m.profit_cents > 0 %}+{% endif %}{{ m.profit if m.n else '—' }}</td>
+              <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.n and m.roi != '—' and m.profit_cents > 0 %}+{% endif %}{{ m.roi if m.n else '—' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="dg-muted">No underdog spread picks in this range.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-  <section class="dg-card">
-    <h2>Selections</h2>
-    <p class="dg-muted" id="dg-sel-count" style="margin:0 0 8px;">
-      Showing <strong id="dg-shown">{{ rows|length }}</strong> of <strong>{{ rows_total }}</strong>
-      (load more keeps the first page small so the browser stays light).
-    </p>
-    <div class="dg-scroll">
-      <table class="dg-table">
+    <section class="dg-res-table-card" style="margin-bottom:0">
+      <h2>Game Totals (Over / Under)</h2>
+      <p class="dg-muted">Prediction Lab &amp; XSharp totals vs the book.</p>
+      <div class="dg-scroll">
+        <table class="dg-res-table">
+          <thead>
+            <tr>
+              <th>Model</th><th>Predictions</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for m in by_total_model %}
+            <tr>
+              <td>
+                <span class="dg-res-model">
+                  <span class="dg-res-dot m-{{ m.model_id }}"></span>
+                  {{ m.model_name }}
+                </span>
+              </td>
+              <td>{{ m.n }}</td>
+              <td>{{ m.record }}</td>
+              <td>{{ m.win_pct }}</td>
+              <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.n and m.profit_cents > 0 %}+{% endif %}{{ m.profit if m.n else '—' }}</td>
+              <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.n and m.roi != '—' and m.profit_cents > 0 %}+{% endif %}{{ m.roi if m.n else '—' }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6" class="dg-muted">No total picks in this range.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="dg-res-table-card">
+    <div class="dg-res-sel-head">
+      <div>
+        <h2>Graded &amp; Logged Selections</h2>
+        <p class="dg-muted" id="dg-sel-count" style="margin-top:4px">
+          {% if rows_total %}
+          <span id="dg-sel-hint"><strong>{{ rows_total }}</strong> matching — press Load selections ({{ rows_limit }} at a time).</span>
+          Showing <strong id="dg-shown">0</strong> of <strong id="dg-total">{{ rows_total }}</strong>.
+          {% else %}
+          No dog or total selections for these filters.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="dg-res-sel-body dg-scroll">
+      <table class="dg-res-table">
         <thead>
           <tr>
             <th>Date</th><th>Model</th><th>Sport</th><th>Matchup</th><th>Market</th>
@@ -246,38 +458,26 @@
           </tr>
         </thead>
         <tbody id="dg-sel-body">
-        {% for r in rows %}
-          <tr>
-            <td>{{ r.game_date }}</td>
-            <td>{{ r.model_name }}</td>
-            <td>{{ r.sport }}</td>
-            <td>{{ r.matchup }}{% if r.score %}<div class="dg-muted">{{ r.score }}</div>{% endif %}</td>
-            <td>{{ r.market_label }}</td>
-            <td>{{ r.selection }}</td>
-            <td>{{ r.odds }}</td>
-            <td class="dg-res {{ r.result }}">{{ r.result_label }}</td>
-            <td class="{% if r.profit_cents and r.profit_cents > 0 %}dg-pos{% elif r.profit_cents and r.profit_cents < 0 %}dg-neg{% endif %}">{{ r.profit }}</td>
-            <td>{{ r.running }}</td>
-          </tr>
-        {% else %}
-          <tr><td colspan="10" class="dg-muted">No dog or total selections found for these filters.</td></tr>
-        {% endfor %}
+          <tr id="dg-sel-placeholder"><td colspan="10" class="dg-res-empty">Selections stay unloaded until you press the button below — keeps the page fast.</td></tr>
         </tbody>
       </table>
     </div>
-    <div class="dg-load" id="dg-load-wrap" {% if not rows_next_offset %}hidden{% endif %}>
-      <button type="button" class="dg-btn" id="dg-load-more"
-        data-offset="{{ rows_next_offset or 0 }}"
-        data-limit="{{ rows_limit }}"
-        data-total="{{ rows_total }}"
-        data-sport="{{ filters.sport }}"
-        data-model="{{ filters.model }}"
-        data-market="{{ filters.market }}"
-        data-start="{{ filters.start }}"
-        data-end="{{ filters.end }}">Load more selections</button>
+    <div class="dg-res-sel-foot">
+      <div class="dg-load" id="dg-load-wrap" {% if rows_next_offset is none %}hidden{% endif %}>
+        <button type="button" class="dg-res-btn" id="dg-load-more"
+          data-offset="0"
+          data-limit="{{ rows_limit }}"
+          data-total="{{ rows_total }}"
+          data-sport="{{ filters.sport }}"
+          data-model="{{ filters.model }}"
+          data-market="{{ filters.market }}"
+          data-start="{{ filters.start }}"
+          data-end="{{ filters.end }}">Load selections ({{ rows_limit }} at a time)</button>
+      </div>
+      <p class="dg-muted" style="margin:0;align-self:flex-start;">Synced {{ sync.inserted or 0 }} new / {{ sync.settled or 0 }} settled{% if sync.dropped_fake_consensus %} · removed {{ sync.dropped_fake_consensus }} duplicate Consensus spread/total rows{% endif %}{% if sync.error %} · sync note: {{ sync.error }}{% endif %}.</p>
     </div>
-    <p class="dg-muted" style="margin-top:10px;">Synced {{ sync.inserted or 0 }} new / {{ sync.settled or 0 }} settled{% if sync.dropped_fake_consensus %} · removed {{ sync.dropped_fake_consensus }} duplicate Consensus spread/total rows{% endif %}{% if sync.error %} · sync note: {{ sync.error }}{% endif %}.</p>
   </section>
+
   <script>
   (function () {
     var btn = document.getElementById('dg-load-more');
@@ -285,7 +485,9 @@
     var wrap = document.getElementById('dg-load-wrap');
     var shownEl = document.getElementById('dg-shown');
     if (!btn || !body) return;
-    var shown = parseInt(shownEl && shownEl.textContent, 10) || 0;
+    var shown = 0;
+    var first = true;
+    var limit = parseInt(btn.getAttribute('data-limit'), 10) || 10;
     function esc(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -299,7 +501,6 @@
     }
     btn.addEventListener('click', function () {
       var offset = parseInt(btn.getAttribute('data-offset'), 10) || 0;
-      var limit = parseInt(btn.getAttribute('data-limit'), 10) || 50;
       var q = new URLSearchParams({
         offset: String(offset),
         limit: String(limit),
@@ -314,6 +515,13 @@
       fetch('/dogs/api/selections?' + q.toString(), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
+          if (first) {
+            var ph = document.getElementById('dg-sel-placeholder');
+            if (ph) ph.remove();
+            var hint = document.getElementById('dg-sel-hint');
+            if (hint) hint.remove();
+            first = false;
+          }
           (data.rows || []).forEach(function (r) {
             var tr = document.createElement('tr');
             var match = esc(r.matchup) + (r.score ? '<div class="dg-muted">' + esc(r.score) + '</div>' : '');
@@ -332,18 +540,6 @@
           });
           shown += (data.rows || []).length;
           if (shownEl) shownEl.textContent = String(shown);
-          // #region agent log
-          fetch('http://127.0.0.1:7442/ingest/1562ce4a-eccd-4014-91aa-41209984ec5b', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '42a59c' },
-            body: JSON.stringify({
-              sessionId: '42a59c', runId: 'dogs-pre', hypothesisId: 'H1',
-              location: 'dogs.html:load-more', message: 'client loaded more',
-              data: { shown: shown, total: data.total, next: data.next_offset },
-              timestamp: Date.now()
-            })
-          }).catch(function () {});
-          // #endregion
           if (data.next_offset == null) {
             if (wrap) wrap.hidden = true;
           } else {
@@ -354,11 +550,11 @@
         })
         .catch(function () {
           btn.disabled = false;
-          btn.textContent = 'Load more selections';
+          btn.textContent = first ? ('Load selections (' + limit + ' at a time)') : 'Load more selections';
         });
     });
   })();
   </script>
-  {% endif %}
 </div>
+{% endif %}
 {% endblock %}

@@ -307,6 +307,28 @@ body.sport-mlb .pl-center .games-grid {
   letter-spacing: 0.06em;
 }
 
+/* Soccer: Draw marker under VS when projected scores tie or Kalshi is ~50/50. */
+.pl-pick-v2 .matchup-at.is-draw {
+  gap: 6px;
+}
+.pl-pick-v2 .pl-v2-draw-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #94a3b8;
+  color: #475569;
+  font-size: 0.62em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
 .pl-pick-v2 .pl-v2-split {
   display: flex;
   height: 8px;

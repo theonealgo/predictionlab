@@ -11084,6 +11084,13 @@ def _prepare_pred_card_face(pred: dict, sport: str = 'NBA') -> None:
         and pred.get('face_home_prob') is not None
         and pred.get('face_away_prob') is not None
     ):
+        # Locked H/A stay put — still backfill soccer Draw when missing.
+        if sport == 'SOCCER' and pred.get('face_draw_prob') is None:
+            _draw = _safe_float(pred.get('draw_prob'))
+            if _draw is not None:
+                if _draw <= 1.0:
+                    _draw *= 100.0
+                pred['face_draw_prob'] = round(_draw, 1)
         return
     prob_key, label = BEST_MODEL_BY_SPORT.get(sport, ('ensemble_prob', 'Sharp Consensus'))
     draw_pct = _safe_float(pred.get('draw_prob'))

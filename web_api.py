@@ -1107,6 +1107,19 @@ def _payload_has_pick_v2(payload) -> bool:
     return False
 
 
+def _payload_needs_pick_v2_upgrade(slug, payload) -> bool:
+    """Classic baked feed for a pick-v2 sport — rebuild without waiting on a restart."""
+    if not slug or not slug.endswith('-picks') or not (payload or {}).get('cards'):
+        return False
+    if _payload_has_pick_v2(payload):
+        return False
+    try:
+        from kalshi_nba import PICK_V2_SPORTS
+        return _sport_for(slug) in PICK_V2_SPORTS
+    except Exception:
+        return False
+
+
 def _saved_cards(slug, tier):
     saved = _CARDS.get((slug, tier))
     path = _cards_file(slug, tier)
@@ -1141,25 +1154,6 @@ def _saved_cards(slug, tier):
                 stamp = time.time()
             saved = (stamp, payload)
             _CARDS[(slug, tier)] = saved
-            # #region agent log
-            try:
-                import json as _json
-                open("/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-dba948.log", "a").write(
-                    _json.dumps({
-                        "sessionId": "dba948", "runId": "post-fix", "hypothesisId": "H-mtime",
-                        "location": "web_api.py:_saved_cards",
-                        "message": "loaded cards from disk",
-                        "data": {
-                            "slug": slug, "tier": tier, "stamp": stamp,
-                            "pick_v2": _payload_has_pick_v2(payload),
-                            "n": len(payload.get("cards") or []),
-                        },
-                        "timestamp": int(time.time() * 1000),
-                    }) + "\n"
-                )
-            except Exception:
-                pass
-            # #endregion
             return saved
     except (OSError, ValueError, TypeError):
         return None
@@ -1761,6 +1755,10 @@ def _card_page(slug, tier, app, offset, limit, span=None, league=None):
                 or (span is not None and int(span) >= 2 and _feed_missing_near_slate(saved[1], span))
             )
         )
+        # Template flipped to pick-v2 but disk still has classic HTML — rebuild
+        # in the background; mtime reload picks it up without a restart.
+        if _payload_needs_pick_v2_upgrade(slug, saved[1]):
+            needs_rebuild = True
         if needs_rebuild:
             # Keep serving current cards; rebuild in the background so "Show the
             # next two days" can reveal tomorrow once the classic slate is ready.
