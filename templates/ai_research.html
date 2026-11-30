@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}AI Research (Admin) | predictionlab.io{% endblock %}
+{% block head_meta %}
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Admin-only PredictionLab AI Research Agent.">
+<link rel="stylesheet" href="/static/css/ai_research.css">
+{% endblock %}
+{% block content %}
+<div class="air-wrap">
+  <header class="air-head">
+    <h1>AI Research</h1>
+    <p class="air-lead">
+      Tools-first research agent — reads saved model projections, sportsbooks, Kalshi,
+      injuries, and graded results. Does not place bets or change production models.
+      {% if locked %}<strong>Admins only.</strong>{% endif %}
+    </p>
+  </header>
+
+  {% if locked %}
+  <div class="air-locked">
+    <p>This page is restricted to PredictionLab admins.</p>
+    <p><a href="/login?next=/ai-research">Log in</a> with an admin account.</p>
+  </div>
+  {% else %}
+  <div class="air-grid">
+    <section class="air-panel air-chat" aria-label="Research chat">
+      <h2>Ask / run</h2>
+      <div class="air-actions" role="group" aria-label="Research actions">
+        <button type="button" class="air-btn" data-intent="today">Analyze Today’s Games</button>
+        <button type="button" class="air-btn" data-intent="matchup">Specific Matchup</button>
+        <button type="button" class="air-btn" data-intent="agreement">Model Agreement</button>
+        <button type="button" class="air-btn" data-intent="kalshi_vs_pl">Kalshi vs PL</button>
+        <button type="button" class="air-btn" data-intent="market_move">Market Movement</button>
+        <button type="button" class="air-btn" data-intent="performance">Model Performance</button>
+        <button type="button" class="air-btn" data-intent="site_checks">Find Site Errors</button>
+        <button type="button" class="air-btn" data-intent="site_checker" data-message="run site checker --quick">Run Site Checker</button>
+      </div>
+      <label class="air-label" for="air-sport">Sport (optional)</label>
+      <select id="air-sport" class="air-input">
+        <option value="">All / auto</option>
+        {% for s in ['NBA','NHL','NFL','NCAAB','NCAAF','NCAAW','MLB','WNBA','SOCCER','TENNIS','UFC','CFL'] %}
+        <option value="{{ s }}">{{ s }}</option>
+        {% endfor %}
+      </select>
+      <label class="air-label" for="air-message">Message</label>
+      <textarea id="air-message" class="air-input air-textarea" rows="3"
+        placeholder="e.g. Lakers @ Celtics NBA — or leave blank and use a button"></textarea>
+      <div class="air-row">
+        <button type="button" id="air-run" class="air-btn air-btn-primary">Run research</button>
+        <span id="air-status" class="air-status" aria-live="polite"></span>
+      </div>
+      <div id="air-log" class="air-log" hidden></div>
+
+      <h2 class="air-h2">Research history</h2>
+      <ul id="air-history" class="air-history">
+        {% for row in history %}
+        <li>
+          <button type="button" class="air-hist-btn" data-id="{{ row.id }}">
+            <span class="air-hist-title">{{ row.title }}</span>
+            <span class="air-hist-meta">{{ row.created_at }} · {{ row.intent }}{% if row.sport %} · {{ row.sport }}{% endif %}</span>
+          </button>
+        </li>
+        {% else %}
+        <li class="air-muted">No prior runs yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="air-panel air-report" aria-label="Research report" id="air-report-panel">
+      <h2>Report</h2>
+      <p class="air-muted" id="air-report-empty">Run a research action to see an evidence-backed report.</p>
+      <article id="air-report" hidden></article>
+    </section>
+  </div>
+  <script src="/static/js/ai_research.js" defer></script>
+  {% endif %}
+</div>
+{% endblock %}

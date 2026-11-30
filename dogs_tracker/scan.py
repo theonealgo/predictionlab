@@ -332,13 +332,22 @@ def _grade(market: str, side: str, line, home_score: int, away_score: int) -> st
         return "win" if diff > 0 else "loss"
 
 
+def _today_et() -> date:
+    """Calendar day in America/New_York — matches the Predictions board / site ET."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        return datetime.now(timezone.utc).astimezone().date()
+
+
 def sync(since: str | None = None, until: str | None = None) -> dict:
     """Insert new dog/total selections and settle pending rows. Idempotent.
 
-    Default window = today only for inserts (+ short settle lookback when
+    Default window = today (ET) only for inserts (+ short settle lookback when
     callers pass since). Never scans 45 days or future dates.
     """
-    today = datetime.now(timezone.utc).astimezone().date()
+    today = _today_et()
     today_s = today.isoformat()
     until = until or today_s
     since = since or today_s
@@ -391,8 +400,8 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
             picks.extend(_total_rows(
                 row["sport"], row["game_id"], game_date, home, away, row, card, book, selected_at))
             for p in picks:
-                # Hard stop: never store open picks past today.
-                if str(p.get("game_date") or "")[:10] > today.isoformat():
+                # Hard stop: never store open picks past today (ET).
+                if str(p.get("game_date") or "")[:10] > today_s:
                     continue
                 cur = dst.execute(
                     """INSERT OR IGNORE INTO dog_picks
@@ -444,8 +453,8 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
 
 
 def prune_future_pending(conn: sqlite3.Connection | None = None) -> int:
-    """Delete pending dog picks after today — they must never sit on /data."""
-    today = datetime.now(timezone.utc).astimezone().date().isoformat()
+    """Delete pending dog picks after today (ET) — they must never sit on /data."""
+    today = _today_et().isoformat()
     own = conn is None
     if own:
         conn = store.connect()

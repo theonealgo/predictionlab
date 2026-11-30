@@ -38,14 +38,41 @@ _LAST_SYNC = 0.0
 _SYNC_EVERY_SEC = 900  # never scan the main DB on every visitor hit
 
 
-def _maybe_sync(*, since: str, until: str) -> dict:
-    """At most one Dogs scan per 15 minutes — page views must stay cheap."""
+def _today_et() -> date:
+    try:
+        return scan._today_et()
+    except Exception:
+        return date.today()
+
+
+def _pending_today_count() -> int:
+    """How many open underdog rows exist for today (ET)."""
+    today = _today_et().isoformat()
+    try:
+        with store.session() as conn:
+            row = conn.execute(
+                """SELECT COUNT(*) FROM dog_picks
+                   WHERE result='pending' AND game_date = ?
+                     AND market IN ('moneyline','spread')
+                     AND NOT (model_id = 'ensemble' AND market IN ('spread','total'))""",
+                (today,),
+            ).fetchone()
+            return int((row[0] if row else 0) or 0)
+    except Exception:
+        return 0
+
+
+def _maybe_sync(*, since: str, until: str, force: bool = False) -> dict:
+    """At most one Dogs scan per 15 minutes — page views must stay cheap.
+
+    force=True bypasses the throttle (empty board after deploy / ?refresh=1).
+    """
     global _LAST_SYNC
     now = time.time()
-    if now - _LAST_SYNC < _SYNC_EVERY_SEC:
+    if not force and now - _LAST_SYNC < _SYNC_EVERY_SEC:
         return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
     with _SYNC_LOCK:
-        if time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
+        if not force and time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
             return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
         try:
             info = scan.sync(since=since, until=until)
@@ -62,7 +89,7 @@ def _display_model_name(model_id: str, model_name: str) -> str:
 
 
 def _filters():
-    today = date.today()
+    today = _today_et()
     sport = (request.args.get("sport") or "").strip().upper()
     model = (request.args.get("model") or "").strip()
     market = (request.args.get("market") or "").strip().lower()
@@ -146,7 +173,7 @@ def _drop_fake_consensus_lines(conn) -> int:
 
 
 def _today_sport_counts() -> dict[str, int]:
-    today = date.today().isoformat()
+    today = _today_et().isoformat()
     counts: dict[str, int] = {}
     try:
         with store.session() as conn:
@@ -173,7 +200,7 @@ def _default_today_sport(counts: dict[str, int]) -> str:
 
 def _prediction_games(sport: str, model: str, market: str) -> tuple[list[dict], list[str]]:
     """Today's underdog ML/spread picks for one sport ( Predictions tab )."""
-    today = date.today().isoformat()
+    today = _today_et().isoformat()
     where = [
         "game_date = ?",
         "result = 'pending'",
@@ -322,7 +349,7 @@ def dogs_selections_api():
 @bp.route("/dogs-picks")
 def dogs_page():
     sport, model, market, start, end, tab, offset, limit = _filters()
-    today = date.today()
+    today = _today_et()
     today_s = today.isoformat()
     # Always drop future pending rows left by the old 7-day Dogs board.
     try:
@@ -330,22 +357,25 @@ def dogs_page():
     except Exception:
         pruned_future = 0
 
-    sport_counts = _today_sport_counts()
-    if not sport:
-        sport = _default_today_sport(sport_counts) or "NBA"
-
-    # Predictions tab: read-only by default (no main-DB scan on every visitor).
-    # Results tab: tiny throttled settle window only. ?refresh=1 forces a sync.
+    # Predictions tab: stay read-only when today's board is already filled.
+    # After deploy (dogs.db wiped to 0 MB) the board is empty — sync once so
+    # visitors are not stuck on "0 games" until someone adds ?refresh=1.
     force_refresh = (request.args.get("refresh") or "").strip() in ("1", "true", "yes")
-    if tab == "predictions" and not force_refresh:
+    empty_today = _pending_today_count() == 0
+    if tab == "predictions" and not force_refresh and not empty_today:
         sync_info = {"inserted": 0, "settled": 0, "skipped": True, "read_only": True}
     elif tab == "predictions":
-        sync_info = _maybe_sync(since=today_s, until=today_s)
+        sync_info = _maybe_sync(since=today_s, until=today_s, force=force_refresh or empty_today)
     else:
         sync_info = _maybe_sync(
             since=(today - timedelta(days=2)).isoformat(),
             until=today_s,
+            force=force_refresh,
         )
+
+    sport_counts = _today_sport_counts()
+    if not sport:
+        sport = _default_today_sport(sport_counts) or "NBA"
     if pruned_future:
         sync_info = dict(sync_info or {})
         sync_info["pruned_future"] = pruned_future

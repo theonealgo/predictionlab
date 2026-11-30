@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 data = Path("/data")
@@ -63,7 +63,12 @@ dogs = data / "dogs.db"
 if dogs.is_file():
     before = _mb(dogs)
     try:
-        today = date.today().isoformat()
+        # Match Dogs Predictions "today" (America/New_York), not the container UTC date.
+        try:
+            from zoneinfo import ZoneInfo
+            today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+        except Exception:
+            today = date.today().isoformat()
         conn = sqlite3.connect(str(dogs), timeout=30)
         try:
             conn.execute("PRAGMA busy_timeout=30000")

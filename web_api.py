@@ -1788,10 +1788,12 @@ def _card_page(slug, tier, app, offset, limit, span=None, league=None):
         cards = source[offset:offset+limit]
         next_offset = offset+len(cards) if offset+len(cards) < total else None
         # Never flag refreshing when cards are already on hand — the client skips
-        # caching refreshing payloads and the homepage would refetch every sport.
+        # caching refreshing payloads and the homepage would refetch every sport
+        # (pick-v2 upgrade rebuilds in the background; keep serving the current feed).
         return {**payload, 'cards': cards, 'total': total, 'offset': offset,
                 'nextOffset': next_offset, 'hasMore': next_offset is not None,
-                'refreshing': bool(needs_rebuild), 'nextAvailable': used_next}, 200
+                'refreshing': False, 'nextAvailable': used_next,
+                'upgrading': bool(needs_rebuild)}, 200
     if time.time()-_CARD_ERRORS.get((slug, tier), 0) < 15:
         return {'error': 'Games could not be loaded. Please retry.', 'cards': []}, 503
     # One cold build at a time (semaphore inside _start_full_cards). Homepage stays
