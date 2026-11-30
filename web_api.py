@@ -1062,7 +1062,10 @@ def _build_cards(slug, tier, app, host, cookie, offset=0, limit=None):
     try:
         from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
         if sport in KALSHI_CARD_SPORTS:
-            payload = enrich_sport_cards_payload(payload, sport=sport)
+            # Background SSR build: allow Kalshi HTTP so chips land on disk.
+            payload = enrich_sport_cards_payload(
+                payload, sport=sport, network=True,
+            )
     except Exception:
         logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
     return payload
@@ -1755,10 +1758,9 @@ def _card_page(slug, tier, app, offset, limit, span=None, league=None):
                 or (span is not None and int(span) >= 2 and _feed_missing_near_slate(saved[1], span))
             )
         )
-        # Template flipped to pick-v2 but disk still has classic HTML — rebuild
-        # in the background; mtime reload picks it up without a restart.
-        if _payload_needs_pick_v2_upgrade(slug, saved[1]):
-            needs_rebuild = True
+        # Do NOT queue pick-v2 upgrades here — that stamped a full SSR rebuild
+        # per sport after deploy and monopolized the only card-build slot so
+        # homepage / NFL / Dogs / results hung. Serve the warm feed as-is.
         if needs_rebuild:
             # Keep serving current cards; rebuild in the background so "Show the
             # next two days" can reveal tomorrow once the classic slate is ready.
@@ -1851,18 +1853,13 @@ def api_cards(slug):
                 return response
             full = saved[1] or {}
             cards = list(full.get('cards') or [])[:limit]
+            # Homepage must be disk/memory only — never Kalshi HTTP here.
+            # Enriching every featured sport on / blocked all gunicorn threads.
             payload = dict(
                 full, cards=cards, total=len(full.get('cards') or []),
                 offset=0, nextOffset=None, hasMore=False,
                 building=False, refreshing=False,
             )
-            _kalshi_sport = _sport_for(slug)
-            try:
-                from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
-                if _kalshi_sport in KALSHI_CARD_SPORTS:
-                    payload = enrich_sport_cards_payload(payload, sport=_kalshi_sport)
-            except Exception:
-                logging.getLogger(__name__).exception('%s Kalshi card enrich failed', _kalshi_sport)
             response = jsonify(payload)
             response.headers['Cache-Control'] = 'private, max-age=30'
             response.vary.add('Cookie')
@@ -1904,7 +1901,11 @@ def api_cards(slug):
         try:
             from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
             if sport in KALSHI_CARD_SPORTS:
-                payload = enrich_sport_cards_payload(payload, sport=sport)
+                # Disk/memory Kalshi board only — never wait on Kalshi HTTP
+                # inside the visitor request (that froze NFL/NHL/homepage).
+                payload = enrich_sport_cards_payload(
+                    payload, sport=sport, network=False,
+                )
         except Exception:
             logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
         response = jsonify(payload)
@@ -1969,7 +1970,9 @@ def api_cards(slug):
     try:
         from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
         if sport in KALSHI_CARD_SPORTS:
-            payload = enrich_sport_cards_payload(payload, sport=sport)
+            payload = enrich_sport_cards_payload(
+                payload, sport=sport, network=False,
+            )
     except Exception:
         logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
     limit = request.args.get('limit', type=int)

@@ -357,16 +357,25 @@ def dogs_page():
     except Exception:
         pruned_future = 0
 
-    # Predictions tab: stay read-only when today's board is already filled.
-    # After deploy (dogs.db wiped to 0 MB) the board is empty — sync once so
-    # visitors are not stuck on "0 games" until someone adds ?refresh=1.
+    # Predictions tab: never scan the main DB on the visitor thread — that
+    # wedged gunicorn after empty dogs.db. Empty board → queue a background warm
+    # sync; ?refresh=1 still forces a throttled sync.
     force_refresh = (request.args.get("refresh") or "").strip() in ("1", "true", "yes")
     empty_today = _pending_today_count() == 0
-    if tab == "predictions" and not force_refresh and not empty_today:
+    if tab == "predictions" and not force_refresh:
         sync_info = {"inserted": 0, "settled": 0, "skipped": True, "read_only": True}
+        if empty_today:
+            def _bg():
+                try:
+                    _maybe_sync(since=today_s, until=today_s, force=True)
+                except Exception:
+                    pass
+            threading.Thread(target=_bg, name="dogs-empty-warm", daemon=True).start()
+            sync_info["queued_warm"] = True
     elif tab == "predictions":
-        sync_info = _maybe_sync(since=today_s, until=today_s, force=force_refresh or empty_today)
+        sync_info = _maybe_sync(since=today_s, until=today_s, force=True)
     else:
+        # Results: throttle; ?refresh=1 may force.
         sync_info = _maybe_sync(
             since=(today - timedelta(days=2)).isoformat(),
             until=today_s,

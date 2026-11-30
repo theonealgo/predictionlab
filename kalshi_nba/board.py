@@ -179,7 +179,13 @@ def fetch_fresh_board(sport: str = "NBA") -> dict[str, Any]:
     }
 
 
-def get_board(*, sport: str = "NBA", force: bool = False, max_age: float = _TTL_SEC) -> dict[str, Any]:
+def get_board(
+    *,
+    sport: str = "NBA",
+    force: bool = False,
+    max_age: float = _TTL_SEC,
+    network: bool = True,
+) -> dict[str, Any]:
     sport = (sport or "NBA").upper()
     now = time.time()
     slot = _memory.get(sport) or {"at": 0.0, "payload": None}
@@ -189,7 +195,10 @@ def get_board(*, sport: str = "NBA", force: bool = False, max_age: float = _TTL_
     if not force and cache.is_file():
         try:
             age = now - cache.stat().st_mtime
-            if age < max_age:
+            # Request path (network=False): accept stale disk up to 30 min so
+            # homepage / sport pages never wait on Kalshi HTTP.
+            disk_max = max_age if network else max(max_age, 1800.0)
+            if age < disk_max:
                 payload = json.loads(cache.read_text(encoding="utf-8"))
                 _memory[sport] = {"payload": payload, "at": now}
                 return payload
@@ -200,13 +209,26 @@ def get_board(*, sport: str = "NBA", force: bool = False, max_age: float = _TTL_
     if sport == "NBA" and not force and legacy.is_file() and not cache.is_file():
         try:
             age = now - legacy.stat().st_mtime
-            if age < max_age:
+            disk_max = max_age if network else max(max_age, 1800.0)
+            if age < disk_max:
                 payload = json.loads(legacy.read_text(encoding="utf-8"))
                 payload.setdefault("sport", "NBA")
                 _memory[sport] = {"payload": payload, "at": now}
                 return payload
         except Exception:
             pass
+    if not network:
+        return {
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "sport": sport,
+            "series": SERIES_BY_SPORT.get(sport),
+            "exchange": {},
+            "market_count": 0,
+            "game_count": 0,
+            "games": [],
+            "stale": True,
+            "offline": True,
+        }
     try:
         payload = fetch_fresh_board(sport)
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -568,15 +590,24 @@ def enrich_nhl_cards_payload(payload: dict) -> dict:
     return enrich_sport_cards_payload(payload, sport="NHL")
 
 
-def enrich_sport_cards_payload(payload: dict, *, sport: str = "NBA") -> dict:
-    """Stamp / refresh Kalshi chips on every matching card for a sport."""
+def enrich_sport_cards_payload(
+    payload: dict,
+    *,
+    sport: str = "NBA",
+    network: bool = False,
+) -> dict:
+    """Stamp / refresh Kalshi chips on every matching card for a sport.
+
+    network=False (default): memory/disk board only — never block a visitor
+    request on the Kalshi HTTP API.
+    """
     if not isinstance(payload, dict):
         return payload
     sport = (sport or "NBA").upper()
     cards = payload.get("cards")
     if not isinstance(cards, list) or not cards:
         return payload
-    board = get_board(sport=sport)
+    board = get_board(sport=sport, network=network)
     if not (board.get("games") or []):
         # Board empty: still rename stale labels so the rename cannot stick forever.
         if not any("Exchange volume" in ((c.get("html") or "") if isinstance(c, dict) else "") for c in cards):
@@ -630,7 +661,8 @@ def inject_kalshi_chips_into_sport_html(html: str, *, sport: str = "NBA") -> str
     if not html or "game-card-stack" not in html:
         return html
     sport = (sport or "NBA").upper()
-    board = get_board(sport=sport)
+    # Never block HTML serve on Kalshi HTTP.
+    board = get_board(sport=sport, network=False)
     if not (board.get("games") or []):
         return html
 
