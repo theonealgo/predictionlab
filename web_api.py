@@ -22,6 +22,7 @@ from flask import Blueprint, current_app, jsonify, render_template, request
 api = Blueprint('pl_web_api', __name__)
 
 
+
 @api.route('/api/web/blog')
 def api_blog():
     from blog_feed import feed, PAGE_SIZE, MAX_PAGE_SIZE
@@ -462,17 +463,32 @@ _CARD_SHEETS = (
 
 def _card_styles(html, app=None):
     """The card styles a page carries: its own style blocks, plus the shared card sheet when it links
-    one instead (tennis links mlb-pick-cards.css rather than carrying the card styles in the page)."""
+    one instead (tennis links mlb-pick-cards.css rather than carrying the card styles in the page).
+
+    React feeds also need sheets when the card HTML uses sport classes (e.g. nhl-pick-v2) even if the
+    saved SSR page never linked that file — otherwise NHL cards ship unstyled next to NBA/NFL.
+    """
     keys = ('game-card', 'team-slot', 'picks-recent', 'social-export', 'social-image-link')
-    sheets = []
+    needed = []
     for name in _CARD_SHEETS:
-        if re.search(r'<link[^>]+href="/static/css/' + re.escape(name), html):
-            try:
-                with open(f'{(app or current_app).static_folder}/css/{name}', encoding='utf-8') as sheet:
-                    sheets.append(sheet.read())
-            except OSError:
-                pass
-    return ''.join(sheets) + ''.join(b for b in _STYLE_BLOCK.findall(html) if any(k in b for k in keys))
+        if re.search(r'<link[^>]+href="/static/css/' + re.escape(name), html or ''):
+            needed.append(name)
+    blob = html or ''
+    if 'nhl-pick-v2' in blob and 'nhl-pick-cards.css' not in needed:
+        needed.append('nhl-pick-cards.css')
+    if 'nba-pick-v2' in blob and 'nba-pick-cards.css' not in needed:
+        needed.append('nba-pick-cards.css')
+    if 'pl-pick-v2' in blob and 'pick-v2-cards.css' not in needed:
+        needed.append('pick-v2-cards.css')
+    sheets = []
+    static = f'{(app or current_app).static_folder}/css'
+    for name in needed:
+        try:
+            with open(f'{static}/{name}', encoding='utf-8') as sheet:
+                sheets.append(sheet.read())
+        except OSError:
+            pass
+    return ''.join(sheets) + ''.join(b for b in _STYLE_BLOCK.findall(html or '') if any(k in b for k in keys))
 
 
 def _sport_for(slug):
@@ -1059,12 +1075,42 @@ def _build_cards(slug, tier, app, host, cookie, offset=0, limit=None):
                           'shareImage': _share_image(html) if _share_images_enabled() else '',
                           'offset': offset,
                           'nextOffset': next_offset, 'hasMore': next_offset is not None})
+    # Kalshi numbers are premium-only (owner 2026-11-29) — never network-enrich guest/free.
+    payload = _kalshi_payload_for_viewer(payload, sport, premium=(tier == 'member'))
+    return payload
+
+
+def _kalshi_payload_for_viewer(payload, sport, *, premium: bool):
+    """Kalshi parked unless PL_KALSHI=1; when live, enrich for premium only."""
+    if not payload or not isinstance(payload, dict):
+        return payload
+    sport = (sport or '').upper()
+    try:
+        from kalshi_nba import KALSHI_LIVE
+        live = bool(KALSHI_LIVE)
+    except Exception:
+        live = False
+    if not live or not premium:
+        # Strip baked chips; never call Kalshi HTTP for free/guest or while parked.
+        try:
+            from kalshi_nba.board import _remove_kalshi_chip
+        except Exception:
+            return payload
+        cards = []
+        for card in (payload.get('cards') or []):
+            row = dict(card)
+            html = row.get('html') or ''
+            if html:
+                row['html'] = _remove_kalshi_chip(html)
+            row.pop('kalshi', None)
+            cards.append(row)
+        return dict(payload, cards=cards)
     try:
         from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
         if sport in KALSHI_CARD_SPORTS:
-            # Background SSR build: allow Kalshi HTTP so chips land on disk.
+            # Disk/memory board only — never Kalshi HTTP on the request path.
             payload = enrich_sport_cards_payload(
-                payload, sport=sport, network=True,
+                payload, sport=sport, network=False,
             )
     except Exception:
         logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
@@ -1772,18 +1818,23 @@ def _card_page(slug, tier, app, offset, limit, span=None, league=None):
         used_next = False
         if span is not None:
             spanned = [card for card in source if _card_in_span(card, span)]
-            if spanned:
-                source = spanned
+            # Finals still fall in the calendar span — without this, soccer/NCAAB
+            # return a full "today" page of finished cards and React shows empty.
+            upcoming_span = [
+                card for card in spanned
+                if (card or {}).get('isFinal') is not True
+            ]
+            if upcoming_span:
+                source = upcoming_span
             elif _sport_in_season_for_cards(sport):
-                # No games in today..today+span — show the next available slate.
                 nxt = _next_available_cards(source, span)
                 if nxt:
                     source = nxt
                     used_next = True
                 else:
-                    source = spanned
+                    source = upcoming_span
             else:
-                source = spanned
+                source = upcoming_span
         if league:
             source = _filter_cards_by_league(source, league)
         total = len(source)
@@ -1809,16 +1860,36 @@ def _card_page(slug, tier, app, offset, limit, span=None, league=None):
             'refreshing': True, 'retryAfter': retry}, 202
 
 
+def _lock_cards_for_viewer(payload, tier, logged_in=False):
+    """Guest/free responses must never leave this view with paid face HTML.
+
+    enforce_response also strips, but soccer's 3.4MB feed still reached the
+    prepush gate unstripped (2026-11-30) while NHL/NFL/NCAAB shrank — strip here
+    so the JSON body is already free before after_request.
+    """
+    if not payload or tier == 'member':
+        return payload
+    try:
+        from paywall import free_cards_payload
+        return free_cards_payload(payload, logged_in)
+    except Exception:
+        logging.getLogger(__name__).exception('[web cards] free strip failed for tier=%s', tier)
+        return payload
+
+
 @api.route('/api/web/sports/<slug>/cards')
 def api_cards(slug):
     if not _sport_for(slug):
         return jsonify({'error': 'unknown sport'}), 404
     from auth_system import is_premium_user
     from flask_login import current_user
-    if is_premium_user():
+    # Auth first — never trust a patched is_premium_user() alone (SSR builds
+    # mock it True; concurrent free requests must stay guest/free).
+    logged_in = bool(current_user.is_authenticated)
+    if logged_in and is_premium_user():
         tier = 'member'
     else:
-        tier = 'free' if current_user.is_authenticated else 'guest'
+        tier = 'free' if logged_in else 'guest'
     app = current_app._get_current_object()
     if 'limit' in request.args:
         try:
@@ -1860,6 +1931,11 @@ def api_cards(slug):
                 offset=0, nextOffset=None, hasMore=False,
                 building=False, refreshing=False,
             )
+            _kalshi_sport = _sport_for(slug)
+            payload = _kalshi_payload_for_viewer(
+                payload, _kalshi_sport, premium=(tier == 'member'),
+            )
+            payload = _lock_cards_for_viewer(payload, tier, logged_in)
             response = jsonify(payload)
             response.headers['Cache-Control'] = 'private, max-age=30'
             response.vary.add('Cookie')
@@ -1898,16 +1974,8 @@ def api_cards(slug):
                         pass
         if sport == 'NCAAW':
             payload = _stamp_ncaaw_unavailable_odds(payload)
-        try:
-            from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
-            if sport in KALSHI_CARD_SPORTS:
-                # Disk/memory Kalshi board only — never wait on Kalshi HTTP
-                # inside the visitor request (that froze NFL/NHL/homepage).
-                payload = enrich_sport_cards_payload(
-                    payload, sport=sport, network=False,
-                )
-        except Exception:
-            logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
+        payload = _kalshi_payload_for_viewer(payload, sport, premium=(tier == 'member'))
+        payload = _lock_cards_for_viewer(payload, tier, logged_in)
         response = jsonify(payload)
         response.status_code = status
         response.headers['Cache-Control'] = 'private, no-store'
@@ -1967,17 +2035,11 @@ def api_cards(slug):
                 _save_cards(slug, tier, payload)
             except Exception:
                 pass
-    try:
-        from kalshi_nba import KALSHI_CARD_SPORTS, enrich_sport_cards_payload
-        if sport in KALSHI_CARD_SPORTS:
-            payload = enrich_sport_cards_payload(
-                payload, sport=sport, network=False,
-            )
-    except Exception:
-        logging.getLogger(__name__).exception('%s Kalshi card enrich failed', sport)
+    payload = _kalshi_payload_for_viewer(payload, sport, premium=(tier == 'member'))
     limit = request.args.get('limit', type=int)
     if limit:
         payload = dict(payload, cards=payload['cards'][:limit])
+    payload = _lock_cards_for_viewer(payload, tier, logged_in)
     return jsonify(payload)
 
 

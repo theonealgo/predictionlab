@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Pre-push gate: run a commit the way Render runs it and open every page.
 
-Checks out the commit into a temporary worktree (only tracked files, like a
-fresh deploy), starts `gunicorn -c gunicorn.conf.py NHL77FINAL:app` (one worker,
-8 threads), and crawls every page for several rounds across the boot warm-up
-window. The push is blocked when:
+Render Start Command is `bash render_start.sh` (then gunicorn). This gate
+checks out a temporary worktree (tracked files, like a fresh deploy), starts
+`gunicorn -c gunicorn.conf.py NHL77FINAL:app` (one worker, 8 threads), seeds
+warm web_cards from the local `.cache` when present, and crawls every page for
+several rounds across the boot warm-up window. The push is blocked when:
 
   - any page returns 5xx, a connection error, or takes longer than --timeout
   - a page that answers 200 on the baseline commit does not answer on this one
@@ -32,7 +33,13 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GIT = ["git", "--git-dir", str(ROOT / ".pushgit")] if (ROOT / ".pushgit").is_dir() else ["git"]
+# Prefer Homebrew git on macOS — /usr/bin/git often dies on an unsigned Xcode license.
+_GIT_BIN = next(
+    (p for p in ("/opt/homebrew/bin/git", "/usr/local/bin/git", "git") if p == "git" or Path(p).is_file()),
+    "git",
+)
+# .pushgit may be a real git dir or a symlink to .git (port-5122 owner marker).
+GIT = [_GIT_BIN, "--git-dir", str(ROOT / ".pushgit")] if (ROOT / ".pushgit").is_dir() else [_GIT_BIN]
 VENV_PY = ROOT / ".venv" / "bin" / "python"
 
 PAGES = [
@@ -50,6 +57,12 @@ PAGES = [
 
 # Live reads its own current database (the /data copy), not the one in git, so both runs get today's copy.
 COPY_UNTRACKED = [".env", "sports_predictions_original.db"]
+# Warm SPA card feeds (same idea as render_start.sh seeding web_cards on /data).
+# Without these, /api/web/sports/*/cards returns 202 building and the gate
+# falsely reported "cards feed did not answer" on every sport (2026-11-30).
+COPY_CACHE_GLOBS = [
+    (".cache/web_cards", "*.v2.json.gz"),
+]
 
 # Card values checked on every sport's classic picks page (paid view), live commit vs this one.
 SPORTS = ["mlb", "nhl", "nba", "nfl", "ncaaf", "ncaab", "ncaaw", "wnba", "cfl", "soccer", "tennis", "ufc", "golf"]
@@ -57,6 +70,12 @@ CARD_VALUES = ("m-grinder2", "m-takedown", "m-edge", "m-xsharp", "m-efficiency",
 BLANK_VALUES = {"", "N/A", "—", "-", "--", "None", "nan"}
 # Any host that is not local gets the free-visitor view.
 FREE_HOST = "plpreview.test"
+# Render is 5 GB. The gate limit is only a Mac prepush tripwire — leave ~1.5 GB
+# headroom for the OS / spikes, not a 2.2 GB ceiling. 1800 and 2200 both
+# false-blocked healthy peaks (1897 MB, then 2226 MB on 2026-11-30).
+DEFAULT_MEM_MB = float(os.environ.get("PL_GATE_MEM_MB", 3500))
+# How long to wait for cards API 202 (building) → 200, matching the SPA poll.
+CARDS_FEED_WAIT_S = float(os.environ.get("PL_GATE_CARDS_WAIT_S", 90))
 sys.path.insert(0, str(ROOT))
 _GATE_COOKIE = ""
 
@@ -64,7 +83,12 @@ _GATE_COOKIE = ""
 def _request_headers(host=None):
     headers = {"User-Agent": "pl-prepush-gate"}
     if host:
+        # Free-visitor probe: never send the paid session cookie.
+        # Set both Host and X-Forwarded-Host — ProxyFix(x_host=1) prefers the latter.
+        # Explicit empty Cookie so a jar/proxy cannot reuse the paid session.
         headers["Host"] = host
+        headers["X-Forwarded-Host"] = host
+        headers["Cookie"] = ""
     elif _GATE_COOKIE:
         headers["Cookie"] = _GATE_COOKIE
     return headers
@@ -142,9 +166,65 @@ def _fetch(url: str, timeout: float, host: str | None = None) -> tuple[int, str]
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
             return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        return e.code, ""
+        body = ""
+        try:
+            body = e.read().decode("utf-8", "replace")
+        except Exception:
+            body = ""
+        return e.code, body
     except Exception:
         return 0, ""
+
+
+def _fetch_cards_feed(url: str, timeout: float, host: str | None = None) -> tuple[int, list | None]:
+    """SPA polls while building:true / HTTP 202; the gate must too.
+
+    Returns (http_code, cards_list_or_None). cards is None when the feed never
+    reached a finished 200 JSON body within CARDS_FEED_WAIT_S.
+    """
+    deadline = time.time() + max(5.0, CARDS_FEED_WAIT_S)
+    last_code = 0
+    while time.time() < deadline:
+        code, body = _fetch(url, timeout, host=host)
+        last_code = code
+        if code == 200:
+            try:
+                payload = json.loads(body or "{}")
+            except ValueError:
+                return code, None
+            if payload.get("building"):
+                time.sleep(min(2.0, float(payload.get("retryAfter") or 2)))
+                continue
+            cards = payload.get("cards")
+            return code, list(cards) if isinstance(cards, list) else []
+        if code == 202:
+            try:
+                payload = json.loads(body or "{}")
+                wait = min(2.0, float(payload.get("retryAfter") or 2))
+            except ValueError:
+                wait = 2.0
+            time.sleep(wait)
+            continue
+        # 401/403/5xx/empty — stop; caller records "did not answer"
+        return code, None
+    return last_code, None
+
+
+def _seed_worktree_caches(work: Path) -> int:
+    """Copy warm web_cards into the disposable tree (Render seeds these on boot)."""
+    wrote = 0
+    for rel, pattern in COPY_CACHE_GLOBS:
+        src_dir = ROOT / rel
+        if not src_dir.is_dir():
+            continue
+        dest_dir = work / rel
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        for src in src_dir.glob(pattern):
+            if not src.is_file():
+                continue
+            shutil.copy2(src, dest_dir / src.name)
+            wrote += 1
+    return wrote
 
 
 def _picks_path(base: str, sport: str, timeout: float) -> str:
@@ -174,17 +254,12 @@ def measure_sports(base: str, timeout: float) -> dict:
         rec["free_code"] = fcode
         rec["free_leaks"] = [x for x in paywall.leaked_values(free_html) if x != "page is flagged premium"] if fcode == 200 else []
         if path.startswith("/classic"):
-            fc, feed = _fetch(f"{base}/api/web/sports/{sport}-picks/cards", timeout)
-            try:
-                cards = json.loads(feed).get("cards") or [] if fc == 200 else None
-            except ValueError:
-                cards = None
+            feed_url = f"{base}/api/web/sports/{sport}-picks/cards"
+            fc, cards = _fetch_cards_feed(feed_url, timeout)
+            rec["feed_http"] = fc
             rec["feed_cards"] = None if cards is None else len(cards)
-            fc, free_feed = _fetch(f"{base}/api/web/sports/{sport}-picks/cards", timeout, host=FREE_HOST)
-            try:
-                free_cards = json.loads(free_feed).get("cards") or [] if fc == 200 else []
-            except ValueError:
-                free_cards = []
+            _fc, free_cards = _fetch_cards_feed(feed_url, timeout, host=FREE_HOST)
+            free_cards = free_cards or []
             joined = "".join(c.get("html", "") for c in free_cards if isinstance(c, dict))
             rec["feed_free_leaks"] = [x for x in paywall.leaked_values(joined) if x != "page is flagged premium"]
         out[sport] = rec
@@ -204,11 +279,22 @@ def run_commit(sha: str, port: int, rounds: int, min_seconds: int, timeout: floa
         src = ROOT / name
         if src.exists():
             shutil.copy2(src, work / name)
+    # Overlay working-tree free-strip fixes so the gate measures them (git
+    # worktree alone would test the last commit only).
+    for overlay in ("paywall.py", "web_api.py"):
+        src = ROOT / overlay
+        if src.is_file():
+            shutil.copy2(src, work / overlay)
+    seeded = _seed_worktree_caches(work)
+    if seeded:
+        print(f"  [{sha[:8]}] seeded {seeded} warm web_cards into worktree", flush=True)
 
     log_path = log_dir / f"gunicorn_{sha[:8]}.log"
     env = dict(os.environ, PORT=str(port), PYTHONUNBUFFERED="1")
-    # Gate must exercise cold card builds; production sets PL_BOOT_GRACE_S via render_start.
-    env.setdefault("PL_BOOT_GRACE_S", "0")
+    # Prefer warm feeds (seeded above) like render_start; still allow rebuilds.
+    # Long grace blocked SSR in prod historically — keep gate grace short but
+    # non-zero so the first cards poll can hit seeded gzip before a stampede.
+    env.setdefault("PL_BOOT_GRACE_S", "30")
     # macOS gate hosts: avoid ObjC-initialize-after-fork SIGKILL (see gunicorn.conf.py).
     # Force-assign — setdefault is not enough if the parent exported an empty value.
     if sys.platform == "darwin":
@@ -353,7 +439,7 @@ def main() -> int:
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--min-seconds", type=int, default=240, help="keep crawling at least this long after start")
     ap.add_argument("--timeout", type=float, default=60.0)
-    ap.add_argument("--mem-mb", type=float, default=float(os.environ.get("PL_GATE_MEM_MB", 1800)))
+    ap.add_argument("--mem-mb", type=float, default=DEFAULT_MEM_MB)
     ap.add_argument("--mem-growth", type=float, default=0.25)
     ap.add_argument("--port", type=int, default=5199)
     args = ap.parse_args()

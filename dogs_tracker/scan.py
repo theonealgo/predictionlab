@@ -108,11 +108,35 @@ def _home_prob(model_id: str, row, card: dict) -> float | None:
 
 
 def _book_from_card(card: dict) -> dict:
+    # Prefer posted sportsbook fields — never treat PredictionLab ML as market odds.
+    home_ml = money.parse_american(
+        card.get("book_home_moneyline") if card.get("book_home_moneyline") not in (None, "", "N/A")
+        else card.get("home_moneyline") or card.get("home_ml")
+    )
+    away_ml = money.parse_american(
+        card.get("book_away_moneyline") if card.get("book_away_moneyline") not in (None, "", "N/A")
+        else card.get("away_moneyline") or card.get("away_ml")
+    )
+    # When the card only carries PL moneylines (no book_*), leave ML blank so
+    # dogs are decided from the book spread instead.
+    if card.get("book_home_moneyline") in (None, "", "N/A") and card.get("book_away_moneyline") in (None, "", "N/A"):
+        # Heuristic: if face books are missing, ignore generic home_moneyline (often PL).
+        if not card.get("books_home_ml") and not card.get("vegas_home_ml"):
+            home_ml = None
+            away_ml = None
     return {
-        "home_ml": money.parse_american(card.get("home_moneyline") or card.get("home_ml")),
-        "away_ml": money.parse_american(card.get("away_moneyline") or card.get("away_ml")),
-        "spread": _num(card.get("spread") if card.get("spread") is not None else card.get("vegas_spread")),
-        "total": _num(card.get("total") if card.get("total") is not None else card.get("vegas_total")),
+        "home_ml": home_ml,
+        "away_ml": away_ml,
+        "spread": _num(
+            card.get("book_spread") if card.get("book_spread") is not None
+            else card.get("spread") if card.get("spread") is not None
+            else card.get("vegas_spread")
+        ),
+        "total": _num(
+            card.get("book_total") if card.get("book_total") is not None
+            else card.get("total") if card.get("total") is not None
+            else card.get("vegas_total")
+        ),
         "spread_price_home": money.parse_american(card.get("spread_price_home")),
         "spread_price_away": money.parse_american(card.get("spread_price_away")),
         "over_price": money.parse_american(card.get("over_price") or card.get("total_over_price")),
@@ -269,6 +293,9 @@ def _spread_dog_rows(sport, game_id, game_date, home, away, row, card, book, sel
         if line < 0:
             continue  # favorite spread — not a dog
         price = book.get("spread_price_home" if pick_home else "spread_price_away")
+        # Standard juice when the book posted a spread but no side price.
+        if price is None:
+            price = -110
         team = home if pick_home else away
         out.append({
             "sport": sport, "game_id": game_id, "game_date": game_date,
@@ -276,7 +303,10 @@ def _spread_dog_rows(sport, game_id, game_date, home, away, row, card, book, sel
             "model_id": mid, "model_name": name,
             "market": "spread", "pick_side": "HOME" if pick_home else "AWAY",
             "line": line, "selection": f"{team} {_fmt_line(line, True)}",
-            "american_odds": price, "odds_source": book.get("source") or "none",
+            "american_odds": price,
+            "odds_source": (book.get("source") or "none") if book.get(
+                "spread_price_home" if pick_home else "spread_price_away"
+            ) is not None else "assumed_-110",
             "selected_at": selected_at,
         })
     return out
@@ -332,22 +362,13 @@ def _grade(market: str, side: str, line, home_score: int, away_score: int) -> st
         return "win" if diff > 0 else "loss"
 
 
-def _today_et() -> date:
-    """Calendar day in America/New_York — matches the Predictions board / site ET."""
-    try:
-        from zoneinfo import ZoneInfo
-        return datetime.now(ZoneInfo("America/New_York")).date()
-    except Exception:
-        return datetime.now(timezone.utc).astimezone().date()
-
-
 def sync(since: str | None = None, until: str | None = None) -> dict:
     """Insert new dog/total selections and settle pending rows. Idempotent.
 
-    Default window = today (ET) only for inserts (+ short settle lookback when
+    Default window = today only for inserts (+ short settle lookback when
     callers pass since). Never scans 45 days or future dates.
     """
-    today = _today_et()
+    today = datetime.now(timezone.utc).astimezone().date()
     today_s = today.isoformat()
     until = until or today_s
     since = since or today_s
@@ -366,14 +387,25 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
             c if c in have else f"NULL AS {c}"
             for c in ("lock_pl_spread", "lock_xs_spread", "lock_pl_total", "lock_xs_total")
         )
+        # Scores join: same game_id when schemes match (NFL/NBA/…).
+        # NHL predictions use ESPN ids (NHL_401…) while games uses schedule ids
+        # (NHL_2026…) — fall back to date + home/away so finals still settle.
         rows = src.execute(
             f"""SELECT p.sport, p.game_id, p.game_date, p.home_team_id, p.away_team_id,
                        p.win_probability, p.elo_home_prob, p.xgboost_home_prob,
                        p.glicko_home_prob, p.trueskill_home_prob, p.lock_card_json,
                        p.created_at, p.locked, {lock_cols},
-                       g.home_score, g.away_score, g.status
+                       COALESCE(g.home_score, g2.home_score) AS home_score,
+                       COALESCE(g.away_score, g2.away_score) AS away_score,
+                       COALESCE(g.status, g2.status) AS status
                 FROM predictions p
                 LEFT JOIN games g ON g.sport = p.sport AND g.game_id = p.game_id
+                LEFT JOIN games g2
+                  ON g.game_id IS NULL
+                 AND g2.sport = p.sport
+                 AND date(g2.game_date) = date(p.game_date)
+                 AND g2.home_team_id = p.home_team_id
+                 AND g2.away_team_id = p.away_team_id
                 WHERE p.sport IN ({marks})
                   AND date(p.game_date) >= ? AND date(p.game_date) <= ?
                   AND COALESCE(p.locked, 0) = 1
@@ -387,6 +419,15 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
             stored = books.get(key)
             if stored:
                 book = _merge_book(book, stored, stored.get("source") or "price_snapshots")
+                # Posted sportsbook MLs always beat lock-card moneylines (NHL ESPN
+                # lock cards have been observed with home/away ML flipped).
+                if stored.get("home_ml") is not None:
+                    book["home_ml"] = stored["home_ml"]
+                if stored.get("away_ml") is not None:
+                    book["away_ml"] = stored["away_ml"]
+                if stored.get("spread") is not None:
+                    book["spread"] = stored["spread"]
+                book["source"] = stored.get("source") or book.get("source") or "price_snapshots"
             if not book.get("source"):
                 book["source"] = "none"
             selected_at = str(row["created_at"] or "") or datetime.now(timezone.utc).isoformat()
@@ -400,8 +441,8 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
             picks.extend(_total_rows(
                 row["sport"], row["game_id"], game_date, home, away, row, card, book, selected_at))
             for p in picks:
-                # Hard stop: never store open picks past today (ET).
-                if str(p.get("game_date") or "")[:10] > today_s:
+                # Hard stop: never store open picks past today.
+                if str(p.get("game_date") or "")[:10] > today.isoformat():
                     continue
                 cur = dst.execute(
                     """INSERT OR IGNORE INTO dog_picks
@@ -433,12 +474,18 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
             now = datetime.now(timezone.utc).isoformat()
             for pr in pending:
                 result = _grade(pr["market"], pr["pick_side"], pr["line"], int(hs), int(aws))
-                profit = money.settle_profit(result, pr["american_odds"], pr["stake_cents"])
+                # Spread juice default so graded P/L is never blank.
+                odds = pr["american_odds"]
+                if odds is None and pr["market"] == "spread":
+                    odds = -110
+                profit = money.settle_profit(result, odds, pr["stake_cents"])
                 dst.execute(
                     """UPDATE dog_picks
-                       SET result=?, profit_cents=?, home_score=?, away_score=?, settled_at=?
+                       SET result=?, profit_cents=?, home_score=?, away_score=?, settled_at=?,
+                           american_odds = COALESCE(american_odds, ?)
                        WHERE id=?""",
-                    (result, profit, int(hs), int(aws), now, pr["id"]),
+                    (result, profit, int(hs), int(aws), now,
+                     -110 if pr["market"] == "spread" else odds, pr["id"]),
                 )
                 settled += 1
         # Drop any future pending rows left from the old 7-day board.
@@ -452,9 +499,44 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
     }
 
 
+def backfill_spread_prices(conn: sqlite3.Connection | None = None) -> dict:
+    """Fill missing spread juice at -110 and recompute graded profit/ROI."""
+    own = conn is None
+    if own:
+        conn = store.connect()
+    try:
+        filled = int(conn.execute(
+            """UPDATE dog_picks
+               SET american_odds = -110,
+                   odds_source = CASE
+                     WHEN odds_source IS NULL OR odds_source = '' OR odds_source = 'none'
+                     THEN 'assumed_-110' ELSE odds_source END
+               WHERE market = 'spread' AND american_odds IS NULL"""
+        ).rowcount or 0)
+        rows = conn.execute(
+            """SELECT id, result, american_odds, stake_cents FROM dog_picks
+               WHERE market = 'spread'
+                 AND result IN ('win', 'loss', 'push')
+                 AND profit_cents IS NULL"""
+        ).fetchall()
+        profits = 0
+        for pr in rows:
+            odds = pr["american_odds"] if pr["american_odds"] is not None else -110
+            profit = money.settle_profit(pr["result"], odds, pr["stake_cents"] or money.UNIT_STAKE_CENTS)
+            conn.execute(
+                "UPDATE dog_picks SET american_odds = ?, profit_cents = ? WHERE id = ?",
+                (odds, profit, pr["id"]),
+            )
+            profits += 1
+        return {"spread_odds_filled": filled, "spread_profit_filled": profits}
+    finally:
+        if own:
+            conn.close()
+
+
 def prune_future_pending(conn: sqlite3.Connection | None = None) -> int:
-    """Delete pending dog picks after today (ET) — they must never sit on /data."""
-    today = _today_et().isoformat()
+    """Delete pending dog picks after today — they must never sit on /data."""
+    today = datetime.now(timezone.utc).astimezone().date().isoformat()
     own = conn is None
     if own:
         conn = store.connect()

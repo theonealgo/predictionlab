@@ -212,7 +212,13 @@ def entries(site, day):
             engine = getattr(site, "_PROPS_ENGINE_MODULE", None)
             candidate = (getattr(engine, "_CACHE", {}) or {}).get(league)
             if not candidate:
-                candidate = site._props_disk_load(league)
+                # Boot can call entries() while NHL77FINAL is still importing —
+                # never AttributeError the daily publisher into a dead loop.
+                loader = getattr(site, "_props_disk_load", None)
+                try:
+                    candidate = loader(league) if callable(loader) else None
+                except Exception:
+                    candidate = None
             if ((candidate or {}).get("payload") or {}).get("schema_version") == VERSION:
                 if preview(league, candidate, limit=0, day=day)["total"] is not None:
                     entry = compact(candidate)
@@ -395,11 +401,30 @@ def build_one(site, league, day):
                        availability_reason=None if available else
                        "Fixtures are scheduled, but eligible player histories or verified prop lines are unavailable.")
     elif schedule:
+        # All tips for `day` have started — advance to the next day that still
+        # has unstarted games so the hub is not an empty slate_started board.
+        base = datetime.strptime(day, "%Y-%m-%d").date()
+        advanced = None
+        for delta in range(1, 8):
+            cand = (base + timedelta(days=delta)).isoformat()
+            try:
+                cand_schedule = engine.fetch_schedule_and_teams(
+                    league, datetime.strptime(cand, "%Y-%m-%d").date())
+            except Exception:
+                continue
+            if any(
+                _aware(game.get("start_time")) and _aware(game["start_time"]) > datetime.now(timezone.utc)
+                for game in cand_schedule
+            ):
+                advanced = cand
+                break
+        if advanced:
+            return build_one(site, league, advanced)
         payload = {"schema_version": VERSION, "schedule": schedule, "players": [], "props": [],
                    "availability": "slate_started",
                    "availability_reason": "The games for this date have started. View their saved selections and outcomes in Results.",
                    # Hub UI jumps here so a started night is not a dead end.
-                   "next_date": (datetime.strptime(day, "%Y-%m-%d").date() + timedelta(days=1)).isoformat()}
+                   "next_date": (base + timedelta(days=1)).isoformat()}
     else:
         payload = {"schema_version": VERSION, "schedule": [], "players": [], "props": [],
                    "availability": "no_fixtures", "availability_reason": "No fixtures are scheduled for this date."}

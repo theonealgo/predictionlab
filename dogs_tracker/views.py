@@ -4,7 +4,8 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, render_template, request
 
@@ -12,11 +13,17 @@ from . import money, scan, store
 
 bp = Blueprint("dogs_tracker", __name__)
 
+def _today_et() -> date:
+    """Dogs slate dates follow America/New_York (UTC midnight must not flip the board early)."""
+    return datetime.now(ZoneInfo('America/New_York')).date()
+
+
+
 _MARKETS = {
     "": "All markets",
     "moneyline": "Straight up (underdog ML)",
     "spread": "Underdog spread (PL or XSharp)",
-    "total": "Total (PL or XSharp)",
+    # totals are not underdogs — never offered on Dogs
 }
 
 _PAGE_SIZE = 10  # selections load on click; keep each fetch tiny
@@ -38,41 +45,14 @@ _LAST_SYNC = 0.0
 _SYNC_EVERY_SEC = 900  # never scan the main DB on every visitor hit
 
 
-def _today_et() -> date:
-    try:
-        return scan._today_et()
-    except Exception:
-        return date.today()
-
-
-def _pending_today_count() -> int:
-    """How many open underdog rows exist for today (ET)."""
-    today = _today_et().isoformat()
-    try:
-        with store.session() as conn:
-            row = conn.execute(
-                """SELECT COUNT(*) FROM dog_picks
-                   WHERE result='pending' AND game_date = ?
-                     AND market IN ('moneyline','spread')
-                     AND NOT (model_id = 'ensemble' AND market IN ('spread','total'))""",
-                (today,),
-            ).fetchone()
-            return int((row[0] if row else 0) or 0)
-    except Exception:
-        return 0
-
-
-def _maybe_sync(*, since: str, until: str, force: bool = False) -> dict:
-    """At most one Dogs scan per 15 minutes — page views must stay cheap.
-
-    force=True bypasses the throttle (empty board after deploy / ?refresh=1).
-    """
+def _maybe_sync(*, since: str, until: str) -> dict:
+    """At most one Dogs scan per 15 minutes — page views must stay cheap."""
     global _LAST_SYNC
     now = time.time()
-    if not force and now - _LAST_SYNC < _SYNC_EVERY_SEC:
+    if now - _LAST_SYNC < _SYNC_EVERY_SEC:
         return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
     with _SYNC_LOCK:
-        if not force and time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
+        if time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
             return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
         try:
             info = scan.sync(since=since, until=until)
@@ -93,17 +73,16 @@ def _filters():
     sport = (request.args.get("sport") or "").strip().upper()
     model = (request.args.get("model") or "").strip()
     market = (request.args.get("market") or "").strip().lower()
-    # Results default = last 7 days only (never 30 — that loaded thousands of rows).
+    # Results default = last 7 days. Cap at 45 so Apply Filters can widen the board.
     start = (request.args.get("start") or "").strip() or (today - timedelta(days=7)).isoformat()
     end = (request.args.get("end") or "").strip() or today.isoformat()
-    # Cap Results window at 14 days even if someone passes a huge range.
     try:
         start_d = date.fromisoformat(start[:10])
         end_d = date.fromisoformat(end[:10])
         if end_d < start_d:
             start_d, end_d = end_d, start_d
-        if (end_d - start_d).days > 14:
-            start_d = end_d - timedelta(days=14)
+        if (end_d - start_d).days > 45:
+            start_d = end_d - timedelta(days=45)
         start, end = start_d.isoformat(), end_d.isoformat()
     except ValueError:
         start = (today - timedelta(days=7)).isoformat()
@@ -120,7 +99,13 @@ def _filters():
     except (TypeError, ValueError):
         limit = _PAGE_SIZE
     limit = max(1, min(limit, 10))
-    return sport, model, market, start, end, tab, offset, limit
+    try:
+        days = int(request.args.get("days") or 0)
+    except (TypeError, ValueError):
+        days = 0
+    days = 0 if days < 0 else min(days, 2)
+    embed = (request.args.get("embed") or "").strip().lower() in ("1", "true", "yes")
+    return sport, model, market, start, end, tab, offset, limit, days, embed
 
 
 def _summarize(rows) -> dict:
@@ -198,16 +183,21 @@ def _default_today_sport(counts: dict[str, int]) -> str:
     return "NBA"
 
 
-def _prediction_games(sport: str, model: str, market: str) -> tuple[list[dict], list[str]]:
-    """Today's underdog ML/spread picks for one sport ( Predictions tab )."""
-    today = _today_et().isoformat()
+def _prediction_games(sport: str, model: str, market: str, *, days: int = 0) -> tuple[list[dict], list[str]]:
+    """Underdog ML/spread picks for one sport (Predictions tab). days=2 includes next two ET days."""
+    today = _today_et()
+    end = (today + timedelta(days=max(0, int(days or 0)))).isoformat()
+    today_s = today.isoformat()
     where = [
-        "game_date = ?",
+        "game_date >= ?" if end != today_s else "game_date = ?",
         "result = 'pending'",
         "market IN ('moneyline', 'spread')",  # underdogs only — totals stay on Results
         "NOT (model_id = 'ensemble' AND market IN ('spread', 'total'))",
     ]
-    params: list = [today]
+    params: list = [today_s]
+    if end != today_s:
+        where.insert(1, "game_date <= ?")
+        params.append(end)
     if sport:
         where.append("sport = ?")
         params.append(sport)
@@ -226,8 +216,8 @@ def _prediction_games(sport: str, model: str, market: str) -> tuple[list[dict], 
         rows = [dict(r) for r in conn.execute(sql, params)]
         sports = [r[0] for r in conn.execute(
             "SELECT DISTINCT sport FROM dog_picks WHERE result='pending' "
-            "AND market IN ('moneyline','spread') AND game_date = ? ORDER BY sport",
-            (today,),
+            "AND market IN ('moneyline','spread') AND game_date >= ? AND game_date <= ? ORDER BY sport",
+            (today_s, end),
         )]
 
     by_game: dict[tuple, list] = defaultdict(list)
@@ -241,12 +231,19 @@ def _prediction_games(sport: str, model: str, market: str) -> tuple[list[dict], 
             "date": gdate,
             "sport": sp,
             "game_id": gid,
+            "away": away,
+            "home": home,
             "event": f"{away} @ {home}",
             "href": f"/{sp.lower()}-predictions",
             "picks": [{
+                "market_key": p["market"],
                 "market": _MARKETS.get(p["market"], p["market"]),
+                "model_id": p["model_id"],
                 "model": _display_model_name(p["model_id"], p["model_name"]),
                 "label": p["selection"],
+                "team": (p.get("away_team") if p.get("pick_side") == "AWAY"
+                         else p.get("home_team") if p.get("pick_side") == "HOME"
+                         else ""),
                 "odds": money.fmt_american(p["american_odds"]),
             } for p in picks],
         })
@@ -287,9 +284,12 @@ def _load_results_rows(sport: str, model: str, market: str, start: str, end: str
     if model:
         where.append("model_id = ?")
         params.append(model)
-    if market in ("moneyline", "spread", "total"):
+    if market in ("moneyline", "spread"):
         where.append("market = ?")
         params.append(market)
+    else:
+        # Dogs results never include game totals.
+        where.append("market IN ('moneyline', 'spread')")
 
     clause = " AND ".join(where)
     # Hard cap: never pull more than 2k rows into the request (page still paginates).
@@ -309,10 +309,139 @@ def _load_results_rows(sport: str, model: str, market: str, start: str, end: str
     return rows, sports, models
 
 
+
+def _live_books_map(sport: str) -> dict[str, dict]:
+    """Latest posted books ML/spread per game_id (betting_lines, then price_snapshots).
+
+    Used by the Dogs board so face Market Odds / underdog side follow the book,
+    not a stale lock-card moneyline (NHL Philly/Toronto case).
+    """
+    import sqlite3
+    from contextlib import closing
+
+    out: dict[str, dict] = {}
+    if not sport:
+        return out
+    try:
+        path = scan._main_db()
+        with closing(scan._ro(path)) as conn:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "betting_lines" in tables:
+                for r in conn.execute(
+                    """SELECT game_id, home_moneyline, away_moneyline, spread, fetched_at, source
+                       FROM betting_lines WHERE sport = ?""",
+                    (sport,),
+                ):
+                    gid = str(r["game_id"] or "")
+                    if not gid:
+                        continue
+                    out[gid] = {
+                        "game_id": gid,
+                        "home_ml": money.parse_american(r["home_moneyline"]),
+                        "away_ml": money.parse_american(r["away_moneyline"]),
+                        "spread": float(r["spread"]) if r["spread"] is not None else None,
+                        "captured_at": str(r["fetched_at"] or ""),
+                        "source": str(r["source"] or "betting_lines"),
+                    }
+            if "price_snapshots" in tables:
+                for r in conn.execute(
+                    """SELECT game_id, home_ml, away_ml, spread, captured_at, provider
+                       FROM price_snapshots
+                       WHERE sport = ?
+                       ORDER BY captured_at""",
+                    (sport,),
+                ):
+                    gid = str(r["game_id"] or "")
+                    if not gid:
+                        continue
+                    # Later snapshot wins when present.
+                    prev = out.get(gid) or {"game_id": gid}
+                    home = money.parse_american(r["home_ml"])
+                    away = money.parse_american(r["away_ml"])
+                    if home is not None:
+                        prev["home_ml"] = home
+                    if away is not None:
+                        prev["away_ml"] = away
+                    if r["spread"] is not None:
+                        try:
+                            prev["spread"] = float(r["spread"])
+                        except (TypeError, ValueError):
+                            pass
+                    prev["captured_at"] = str(r["captured_at"] or prev.get("captured_at") or "")
+                    prev["source"] = str(r["provider"] or "price_snapshots")
+                    out[gid] = prev
+    except Exception:
+        return out
+    return out
+
+
+def _dog_side_from_mls(away_ml, home_ml) -> str:
+    """Return 'away' / 'home' underdog from American MLs, or ''."""
+    if away_ml is None or home_ml is None:
+        return ""
+    try:
+        a, h = int(away_ml), int(home_ml)
+    except (TypeError, ValueError):
+        return ""
+    if a > 0 and h <= 0:
+        return "away"
+    if h > 0 and a <= 0:
+        return "home"
+    if a != h:
+        return "away" if a > h else "home"
+    return ""
+
+
+@bp.route("/dogs/api/sport-counts")
+def dogs_sport_counts_api():
+    """Today's pending underdog game counts by sport (ET) for the React left rail."""
+    counts = _today_sport_counts()
+    return jsonify({
+        "today": _today_et().isoformat(),
+        "counts": {key: int(counts.get(key) or 0) for key in SPORT_TRACK},
+    })
+
+
+@bp.route("/dogs/api/live-books")
+def dogs_live_books_api():
+    """Latest sportsbook ML/spread for one sport — Dogs board corrects face Market Odds."""
+    sport, _model, _market, _start, _end, _tab, _offset, _limit, _days, _embed = _filters()
+    if not sport:
+        sport = _default_today_sport(_today_sport_counts()) or "NBA"
+    books = _live_books_map(sport)
+    # Attach dog_side for the React filter.
+    for row in books.values():
+        row["dog_side"] = _dog_side_from_mls(row.get("away_ml"), row.get("home_ml"))
+    return jsonify({
+        "sport": sport,
+        "today": _today_et().isoformat(),
+        "books": books,
+        "count": len(books),
+    })
+
+
+@bp.route("/dogs/api/prediction-games")
+def dogs_prediction_games_api():
+    """Pending underdog games for one sport — React DogsPage filters sport cards by game_id."""
+    sport, model, market, _start, _end, _tab, _offset, _limit, days, _embed = _filters()
+    if not sport:
+        sport = _default_today_sport(_today_sport_counts()) or "NBA"
+    # Middle column = moneyline underdogs only (totals never; spreads stay on Results).
+    games, _sports = _prediction_games(sport, model, "moneyline", days=days)
+    return jsonify({
+        "sport": sport,
+        "days": int(days or 0),
+        "today": _today_et().isoformat(),
+        "games": games,
+        "game_ids": [g["game_id"] for g in games],
+        "empty": len(games) == 0,
+    })
+
+
 @bp.route("/dogs/api/selections")
 def dogs_selections_api():
     """JSON page of Results selections (Load more). Aggregates stay on the HTML page."""
-    sport, model, market, start, end, _tab, offset, limit = _filters()
+    sport, model, market, start, end, _tab, offset, limit, _days, _embed = _filters()
     rows, _sports, _models = _load_results_rows(sport, model, market, start, end)
     chronological = sorted(rows, key=lambda r: (r["game_date"], r["id"]))
     running = 0
@@ -348,7 +477,7 @@ def dogs_selections_api():
 @bp.route("/dogs")
 @bp.route("/dogs-picks")
 def dogs_page():
-    sport, model, market, start, end, tab, offset, limit = _filters()
+    sport, model, market, start, end, tab, offset, limit, days, embed = _filters()
     today = _today_et()
     today_s = today.isoformat()
     # Always drop future pending rows left by the old 7-day Dogs board.
@@ -357,48 +486,49 @@ def dogs_page():
     except Exception:
         pruned_future = 0
 
-    # Predictions tab: never scan the main DB on the visitor thread — that
-    # wedged gunicorn after empty dogs.db. Empty board → queue a background warm
-    # sync; ?refresh=1 still forces a throttled sync.
-    force_refresh = (request.args.get("refresh") or "").strip() in ("1", "true", "yes")
-    empty_today = _pending_today_count() == 0
-    if tab == "predictions" and not force_refresh:
-        sync_info = {"inserted": 0, "settled": 0, "skipped": True, "read_only": True}
-        if empty_today:
-            def _bg():
-                try:
-                    _maybe_sync(since=today_s, until=today_s, force=True)
-                except Exception:
-                    pass
-            threading.Thread(target=_bg, name="dogs-empty-warm", daemon=True).start()
-            sync_info["queued_warm"] = True
-    elif tab == "predictions":
-        sync_info = _maybe_sync(since=today_s, until=today_s, force=True)
-    else:
-        # Results: throttle; ?refresh=1 may force.
-        sync_info = _maybe_sync(
-            since=(today - timedelta(days=2)).isoformat(),
-            until=today_s,
-            force=force_refresh,
-        )
-
     sport_counts = _today_sport_counts()
     if not sport:
         sport = _default_today_sport(sport_counts) or "NBA"
+
+    # Predictions tab: read-only by default (no main-DB scan on every visitor).
+    # Results tab: tiny throttled settle window only. ?refresh=1 forces a sync.
+    force_refresh = (request.args.get("refresh") or "").strip() in ("1", "true", "yes")
+    if tab == "predictions" and not force_refresh:
+        # Read-only unless today's board is empty — then one throttled sync so
+        # the sport rail is not stuck at 0 after a quiet deploy.
+        if any(sport_counts.values()):
+            sync_info = {"inserted": 0, "settled": 0, "skipped": True, "read_only": True}
+        else:
+            sync_info = _maybe_sync(since=today_s, until=today_s)
+            sport_counts = _today_sport_counts()
+    elif tab == "predictions":
+        sync_info = _maybe_sync(since=today_s, until=today_s)
+        sport_counts = _today_sport_counts()
+    else:
+        sync_info = _maybe_sync(
+            since=(today - timedelta(days=2)).isoformat(),
+            until=today_s,
+        )
     if pruned_future:
         sync_info = dict(sync_info or {})
         sync_info["pruned_future"] = pruned_future
 
     dropped = 0
+    spread_fix = {}
     try:
         with store.session() as conn:
             dropped = _drop_fake_consensus_lines(conn)
+            spread_fix = scan.backfill_spread_prices(conn)
     except Exception:
         dropped = 0
+        spread_fix = {}
     if dropped:
         sync_info = dict(sync_info or {})
         sync_info["dropped_fake_consensus"] = dropped
-    pred_games, pred_sports = _prediction_games(sport, model, market if market != "total" else "")
+    if spread_fix and (spread_fix.get("spread_odds_filled") or spread_fix.get("spread_profit_filled")):
+        sync_info = dict(sync_info or {})
+        sync_info.update(spread_fix)
+    pred_games, pred_sports = _prediction_games(sport, model, market if market != "total" else "", days=days)
     pred_days: dict[str, list] = defaultdict(list)
     for g in pred_games:
         pred_days[g["date"]].append(g)
@@ -407,7 +537,7 @@ def dogs_page():
     sport_track = [
         {
             "key": key,
-            "icon": _SPORT_ICON.get(key, ""),
+            "icon": "",  # no emoji — left rail matches SportsList text links
             "count": int(sport_counts.get(key) or 0),
             "active": sport == key,
             "href": f"/dogs?tab=predictions&sport={key}",
@@ -426,23 +556,35 @@ def dogs_page():
     by_spread_model = []
     by_total_model = []
     by_category = {
-        "moneyline": _summarize([]),
-        "spread": _summarize([]),
-        "total": _summarize([]),
+        "moneyline": {**_summarize([]), "n": 0, "label": "Underdog Moneyline"},
+        "spread": {**_summarize([]), "n": 0, "label": "Underdog Spreads"},
+        "total": {**_summarize([]), "n": 0, "label": "Game Totals (O/U)"},
     }
     overall = _summarize([])
+    earliest_logged = ""
     if tab == "results":
+        # Totals are not underdogs — keep them out of Dogs results entirely.
+        if market == "total":
+            market = ""
         rows, sports, models = _load_results_rows(sport, model, market, start, end)
+        rows = [r for r in rows if r["market"] in ("moneyline", "spread")]
         rows_total = len(rows)
+        try:
+            with store.session() as conn:
+                earliest_logged = str(conn.execute(
+                    "SELECT MIN(game_date) FROM dog_picks WHERE sport = ? "
+                    "AND market IN ('moneyline','spread')",
+                    (sport,),
+                ).fetchone()[0] or "")
+        except Exception:
+            earliest_logged = ""
         next_offset = 0 if rows_total else None
         overall = _summarize(rows)
         ml_all = [r for r in rows if r["market"] == "moneyline"]
         sp_all = [r for r in rows if r["market"] == "spread"]
-        tot_all = [r for r in rows if r["market"] == "total"]
         by_category = {
             "moneyline": {**_summarize(ml_all), "n": len(ml_all), "label": "Underdog Moneyline"},
             "spread": {**_summarize(sp_all), "n": len(sp_all), "label": "Underdog Spreads"},
-            "total": {**_summarize(tot_all), "n": len(tot_all), "label": "Game Totals (O/U)"},
         }
 
         # Straight Up by Model = all 6 models, moneyline underdogs only.
@@ -460,15 +602,11 @@ def dogs_page():
                 "n": len(subset),
             })
 
-        # PL + XSharp line underdogs (spread + total combined per model).
-        # Stored model_id: efficiency = Prediction Lab line, xgboost = XSharp.
+        # PL + XSharp underdog spreads only (no totals).
         for mid, label in (("efficiency", "Prediction Lab"), ("xgboost", "XSharp")):
             if model and model != mid:
                 continue
-            subset = [
-                r for r in rows
-                if r["model_id"] == mid and r["market"] in ("spread", "total")
-            ]
+            subset = [r for r in rows if r["model_id"] == mid and r["market"] == "spread"]
             if not subset:
                 continue
             summ = _summarize(subset)
@@ -479,12 +617,9 @@ def dogs_page():
                 "n": len(subset),
             })
 
-        # By market: PL and XSharp kept separate for spread and for total.
         for mkt, mid, label, short in (
             ("spread", "efficiency", "Underdog spread — Prediction Lab", "Prediction Lab"),
             ("spread", "xgboost", "Underdog spread — XSharp", "XSharp"),
-            ("total", "efficiency", "Total — Prediction Lab", "Prediction Lab"),
-            ("total", "xgboost", "Total — XSharp", "XSharp"),
         ):
             if model and model != mid:
                 continue
@@ -500,10 +635,7 @@ def dogs_page():
                 "n": len(subset),
             }
             by_market.append(entry)
-            if mkt == "spread":
-                by_spread_model.append(entry)
-            else:
-                by_total_model.append(entry)
+            by_spread_model.append(entry)
 
     all_sports = list(SPORT_TRACK)
     # Always offer all six site models in the filter (not only ones already graded).
@@ -515,8 +647,13 @@ def dogs_page():
         for mid, name, _ck, _col in scan.MODELS
     ]
 
+
+    # Embed = React column only (no site chrome / live strip / Predictions tabs).
+    template = "dogs_embed.html" if embed else "dogs.html"
+    markets = {k: v for k, v in _MARKETS.items() if k != "total"}
     return render_template(
-        "dogs.html",
+        template,
+        embed=bool(embed),
         tab=tab,
         prediction_days=prediction_days,
         prediction_count=sum(len(g["picks"]) for g in pred_games),
@@ -538,8 +675,9 @@ def dogs_page():
         by_category=by_category,
         sports=all_sports,
         models=display_models,
-        markets=_MARKETS,
+        markets=markets,
         filters={"sport": sport, "model": model, "market": market, "start": start, "end": end, "tab": tab},
+        earliest_logged=earliest_logged,
         sync=sync_info,
         unit=money.fmt_money(money.UNIT_STAKE_CENTS),
     )

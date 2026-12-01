@@ -28,7 +28,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import pl_backup  # noqa: E402
 
-GIT = ["/usr/bin/git", f"--git-dir={ROOT / '.pushgit'}"]
+# Prefer Homebrew git — /usr/bin/git often dies on an unsigned Xcode license (exit 69).
+_GIT_BIN = next(
+    (p for p in ("/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git", "git")
+     if p == "git" or Path(p).is_file()),
+    "git",
+)
+_git_dir = ROOT / ".pushgit" if (ROOT / ".pushgit").exists() else ROOT / ".git"
+GIT = [_GIT_BIN, f"--git-dir={_git_dir}"]
 VENV_PY = ROOT / ".venv" / "bin" / "python"
 STATE = Path(tempfile.gettempdir()) / "pl_test_copies.json"
 LOCAL_SITE_PORT = 5122

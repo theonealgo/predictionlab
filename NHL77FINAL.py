@@ -11937,8 +11937,11 @@ def _fill_college_card_gaps(pred: dict, sport: str) -> None:
 
 
 def _attach_kalshi_for_card(pred: dict, sport: str) -> None:
-    """Stamp Kalshi chip data onto a pred card when that sport is enabled."""
+    """Stamp Kalshi chip data onto a pred card — premium visitors only."""
     try:
+        from auth_system import is_premium_user as _kx_prem
+        if not _kx_prem():
+            return
         from kalshi_nba import KALSHI_CARD_SPORTS, attach_kalshi_to_card
         if (sport or "").upper() in KALSHI_CARD_SPORTS:
             attach_kalshi_to_card(pred, sport=(sport or "NBA").upper())
@@ -19979,7 +19982,7 @@ def _nba_page_fixes(response):
 
 @app.after_request
 def _kalshi_picks_chip_inject(response):
-    """Stamp Kalshi chips on every Kalshi-enabled sport picks page (not NBA-only).
+    """Stamp Kalshi chips on premium visitors only (faster free pages).
 
     Soccer / tennis / UFC / college / etc. were skipped when inject lived inside
     _nba_page_fixes (that hook returns before non-NBA paths).
@@ -19988,6 +19991,8 @@ def _kalshi_picks_chip_inject(response):
         if getattr(response, "status_code", 200) != 200:
             return response
         if "html" not in ((getattr(response, "mimetype", None) or "") + "").lower():
+            return response
+        if not is_premium_user():
             return response
         path = (request.path or "").rstrip("/")
         from kalshi_nba import KALSHI_CARD_SPORTS, inject_kalshi_chips_into_sport_html
@@ -25618,6 +25623,13 @@ def _graft_locked_site_chrome(response):
         # hit blocks the only worker for 20s+ and looks like a logout.
         if path.rstrip("/") in ("/soccer-picks", "/soccer-results", "/all-sports-results"):
             return response
+        # Dogs React column iframes (?embed=1) are content-only.
+        if path.rstrip("/") in ("/dogs", "/dogs-picks"):
+            try:
+                if (request.args.get("embed") or "").strip().lower() in ("1", "true", "yes"):
+                    return response
+            except Exception:
+                pass
         html = response.get_data(as_text=True)
         if "<!-- pl-isolate-repaired v2 -->" in html and "pl2-header" in html:
             return response

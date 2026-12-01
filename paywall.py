@@ -248,6 +248,12 @@ _PUBLIC_API = frozenset({
     "/api/web/results-summary",
     "/api/web/props-navigation",
     "/api/web/blog",
+    # Dogs is a results/research surface (not a paid picks unlock). Read APIs
+    # must stay public so /classic/dogs?embed=1 and the SPA results pane work logged-out.
+    "/dogs/api/sport-counts",
+    "/dogs/api/live-books",
+    "/dogs/api/prediction-games",
+    "/dogs/api/selections",
 })
 _PUBLIC_PAGES = frozenset({
     "/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml", "/llms.txt", "/ai.txt",
@@ -259,6 +265,9 @@ _PUBLIC_PAGES = frozenset({
     "/what-are-ai-sports-betting-picks", "/what-are-ai-sports-predictions",
     # Header search form fallback (JS uses /api/web/search; Enter without JS hits here).
     "/search",
+    # Dogs results board (React /dogs iframes /classic/dogs). Same class as sport results:
+    # public HTML; prediction cards still go through the normal free/paid card API.
+    "/dogs", "/dogs-picks",
 })
 PUBLIC_CARD_CSS = """
 .pl-free-card{border:1px solid #e0e4e8;border-radius:14px;background:#fff;margin:12px 0;padding:16px;color:#0f172a}
@@ -418,8 +427,13 @@ def free_card(source, metadata=None, logged_in=False):
 
 
 def free_cards_payload(payload, logged_in=False):
-    # Local testing: keep the real prediction-card HTML (pick-v2 + Kalshi) for every
-    # sport cards API. Production free visitors still get the whitelist free_card face.
+    """Free/guest cards API: whitelist face only (never ship paid pick-v2 HTML).
+
+    Opt-in PL_LOCAL_FULL_CARDS=1 keeps full pick-v2/Kalshi markup on localhost for
+    UI testing. Default off — localhost free visitors (and any Host mishap) must
+    still get the stripped face. Gate failed NFL/soccer free feeds on 2026-11-30.
+    """
+    import os
     try:
         from flask import has_request_context, request
         host = ((request.host or "").split(":")[0].lower()
@@ -437,33 +451,16 @@ def free_cards_payload(payload, logged_in=False):
     except Exception:
         local = kalshi_cards = False
         sport_guess = "NBA"
-    # #region agent log
-    try:
-        import json as _json, time as _time
-        open("/Users/nimamesghali/Sports Sandbox/pl_nov27cursor/.cursor/debug-dba948.log", "a").write(
-            _json.dumps({
-                "sessionId": "dba948", "runId": "post-fix", "hypothesisId": "H-paywall-local",
-                "location": "paywall.py:free_cards_payload",
-                "message": "free_cards_payload gate",
-                "data": {
-                    "local": local, "kalshi_cards": kalshi_cards, "path": path if "path" in dir() else None,
-                    "sport_guess": sport_guess, "pass_through": bool(local and kalshi_cards),
-                    "n_cards": len((payload or {}).get("cards") or []) if isinstance(payload, dict) else 0,
-                },
-                "timestamp": int(_time.time() * 1000),
-            }) + "\n"
-        )
-    except Exception:
-        pass
-    # #endregion
-    if local and kalshi_cards:
+        path = host = ""
+    allow_full = os.environ.get("PL_LOCAL_FULL_CARDS", "").strip().lower() in {"1", "true", "yes"}
+    if allow_full and local and kalshi_cards:
         cards = []
         for card in payload.get("cards") or []:
             if not isinstance(card, dict):
                 continue
             html = (card.get("html") or "").replace("Exchange volume", "Contracts traded")
             cards.append(card if html == (card.get("html") or "") else dict(card, html=html))
-        paging = {k: payload[k] for k in ("offset", "nextOffset", "hasMore", "building", "refreshing", "retryAfter")
+        paging = {k: payload[k] for k in ("offset", "nextOffset", "hasMore", "building", "refreshing", "retryAfter", "nextAvailable")
                   if k in payload}
         css = payload.get("css") or ""
         if any('data-kalshi="1"' in (c.get("html") or "") for c in cards) and "kalshi-chip" not in css:
@@ -497,7 +494,7 @@ def free_cards_payload(payload, logged_in=False):
         }
     cards = [free_card(card.get("html") or "", card, logged_in)
              for card in payload.get("cards") or [] if isinstance(card, dict)]
-    paging = {k: payload[k] for k in ("offset", "nextOffset", "hasMore", "building", "refreshing", "retryAfter")
+    paging = {k: payload[k] for k in ("offset", "nextOffset", "hasMore", "building", "refreshing", "retryAfter", "nextAvailable")
               if k in payload}
     return {"cards": cards, "total": payload.get("total", len(cards)), "css": PUBLIC_CARD_CSS,
             "shareImage": "", "sport": payload.get("sport", ""), **paging}
@@ -632,7 +629,11 @@ def enforce_response(response):
     if (path.startswith(("/static/", "/sport-static/", "/soro-img/", "/cdn/"))
             or response.status_code != 200 or response.direct_passthrough):
         return response
-    private = bool(is_premium_user())
+    # Require a real login first. Card SSR monkey-patches is_premium_user()→True
+    # on background threads (gthread); that made logged-out soccer feeds look paid
+    # (gate 2026-11-30: private=True with auth=False).
+    _authed = bool(getattr(current_user, "is_authenticated", False))
+    private = _authed and bool(is_premium_user())
     if private or path.startswith(("/api/", "/player-props-api/")) or not _public_request():
         response.headers["Cache-Control"] = "private, no-store"
         response.vary.add("Cookie")

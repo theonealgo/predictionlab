@@ -11,6 +11,8 @@ import AllSportsPage from './pages/AllSportsPage.jsx';
 import BlogPage from './pages/BlogPage.jsx';
 import ModelsPage from './pages/ModelsPage.jsx';
 import ToolsPage from './pages/ToolsPage.jsx';
+import DogsPage from './pages/DogsPage.jsx';
+import DogsNav from './components/DogsNav.jsx';
 import { SPORT_SLUGS } from './data/sportSlugs.js';
 import { TOOL_BY_PATH } from './data/toolsCatalog.js';
 import { prefetchJson } from './api.js';
@@ -48,6 +50,8 @@ function appRoute(pathname) {
   const match = clean.match(SPORT_PATH);
   if (match) return { page: 'sport', slug: `${match[1]}-picks`, sport: match[1] };
   if (clean === '/player-props' || clean === '/sports-props') return { page: 'props', slug: null };
+  if (clean === '/dogs' || clean === '/dogs-picks') return { page: 'dogs', slug: null };
+  if (clean === '/player-props-results') return { page: 'props-results', slug: null };
   if (clean === '/blog') return { page: 'blog', slug: null };
   if (ALL_PATHS.includes(clean)) return { page: 'all', slug: null };
   if (clean === '/tools' || TOOL_BY_PATH[clean]) {
@@ -79,6 +83,8 @@ function pageMeta(route) {
       `Today's ${name} predictions from Prediction Lab: win probabilities from six models, model lines, and every result graded in public.`,
     ];
   }
+  if (route.page === 'dogs') return ['Dogs — Underdog Predictions | Prediction Lab', 'Underdog moneyline and spread picks by sport, with graded dogs results beside the board.'];
+  if (route.page === 'props-results') return ['Prop Results | Prediction Lab', 'Recorded player-prop results by sport, model, and prop type.'];
   if (route.page === 'props') return ['Sports Props | Prediction Lab', 'Explore player props by sport and review recorded results by model and prop type.'];
   if (route.page === 'blog') return ['Prediction Lab Blog | predictionlab.io', 'Original sports roundups, verified final scores, and the latest from Prediction Lab.'];
   if (route.page === 'all') return ['All Sports Predictions Today | Prediction Lab', "Every sport's AI predictions on one page, with each prediction type's recent record."];
@@ -224,16 +230,31 @@ export default function App() {
 
   const wideLayout = route.page === 'models' || route.page === 'blog' || route.page === 'tools';
 
+  // #region agent log
+  useEffect(() => {
+    if (route.page !== 'dogs') return;
+    const body = document.querySelector('.pl-body');
+    const left = document.querySelector('.pl-left');
+    const center = document.querySelector('.pl-center');
+    const right = document.querySelector('.pl-right');
+    const stageTabs = document.querySelectorAll('.pl-stage .dg-tabs, .pl-center .dg-tabs');
+  }, [route.page, address]);
+  // #endregion
+
   return (
     <div className="pl-app">
       <Header />
       {!wideLayout && <LiveStrip />}
-      <div className={`pl-body${wideLayout ? ' pl-body-wide' : ''}${route.page === 'props' ? ' is-props-body' : ''}${route.page === 'home' ? ' is-home-body' : ''}`}>
-        {!wideLayout && (route.page === 'props'
+      <div className={`pl-body${wideLayout ? ' pl-body-wide' : ''}${route.page === 'props' || route.page === 'props-results' ? ' is-props-body' : ''}${route.page === 'dogs' ? ' is-dogs-body' : ''}${route.page === 'home' ? ' is-home-body' : ''}`}>
+        {!wideLayout && (route.page === 'props' || route.page === 'props-results'
           ? <PropsNav address={address} />
-          : <SportsList activeSlug={route.slug} />)}
+          : route.page === 'dogs'
+            ? <DogsNav address={address} />
+            : <SportsList activeSlug={route.slug} />)}
         <div className="pl-stage">
           {route.page === 'props' && <PropsPage key={address} />}
+          {route.page === 'props-results' && <PropsPage key={address} resultsOnly />}
+          {route.page === 'dogs' && <DogsPage key={address} />}
           {route.page === 'blog' && <BlogPage />}
           {route.page === 'tools' && <ToolsPage key={address} path={route.path} />}
           {route.page === 'models' && (

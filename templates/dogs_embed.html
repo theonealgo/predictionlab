@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dogs Results</title>
+<style>
+
+.dg-wrap{max-width:1100px;margin:0 auto;padding:14px 14px 40px;color:#0f172a}
+.dg-wrap h1{font-size:1.8rem;text-align:center;margin:4px 0 6px}
+.dg-lead{text-align:center;color:#475569;font-size:.95em;max-width:760px;margin:0 auto 18px}
+.dg-tabs{display:flex;gap:8px 28px;margin:0 0 18px;border-bottom:1px solid #e2e8f0;justify-content:center}
+.dg-tabs a{padding:12px 0;border-bottom:2px solid transparent;color:#64748b;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
+.dg-tabs a.is-active{color:#0f172a;border-bottom-color:#0f172a}
+.dg-card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:16px;margin-bottom:14px}
+.dg-card h2{font-size:1.05rem;margin:0 0 10px}
+.dg-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.dg-kpi{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;text-align:center}
+.dg-kpi .k{font-size:.72rem;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+.dg-kpi .v{font-size:1.15rem;font-weight:700;margin-top:4px}
+.dg-pos{color:#15803d}.dg-neg{color:#b91c1c}
+.dg-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:8px;align-items:end}
+.dg-filters label{display:block;font-size:.72rem;color:#64748b;text-transform:uppercase;margin-bottom:4px}
+.dg-filters select,.dg-filters input{width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+.dg-btn{padding:9px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}
+.dg-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.dg-table th,.dg-table td{padding:8px 6px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+.dg-table th{font-size:.72rem;color:#64748b;text-transform:uppercase;letter-spacing:.03em}
+.dg-res{font-weight:700}.dg-res.win{color:#15803d}.dg-res.loss{color:#b91c1c}
+.dg-res.push{color:#a16207}.dg-res.pending{color:#1d4ed8}
+.dg-scroll{overflow-x:auto}
+.dg-muted{color:#64748b;font-size:.85rem}
+.dg-note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:.9rem;color:#78350f}
+.dg-day{margin:0 0 22px}
+.dg-day-title{font-size:1.25rem;font-weight:800;margin:0 0 12px}
+.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.dg-game{display:block;border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:14px;text-decoration:none;color:inherit}
+.dg-game:hover{border-color:#94a3b8}
+.dg-game-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b}
+.dg-teams{font-size:1.05rem;font-weight:800;margin-bottom:10px;line-height:1.35}
+.dg-pick{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #f1f5f9;font-size:.88rem}
+.dg-pick-main{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.dg-market{color:#64748b;font-size:.72rem;font-weight:700;text-transform:uppercase}
+.dg-model{color:#475569;font-size:.78rem}
+.dg-label{font-weight:700}
+.dg-price{font-variant-numeric:tabular-nums;color:#1d4ed8;font-weight:700}
+.dg-load{display:flex;justify-content:center;margin-top:14px}
+.dg-load .dg-btn{min-width:180px}
+.dg-load[hidden]{display:none}
+.dg-track-wrap{margin:0 0 16px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:10px 8px 8px}
+.dg-track-label{font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#64748b;padding:0 8px 8px}
+.dg-track{display:flex;gap:8px;overflow-x:auto;padding:0 4px 6px;-webkit-overflow-scrolling:touch}
+.dg-track a{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:76px;padding:10px 12px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;text-decoration:none;color:#0f172a}
+.dg-track a em{font-style:normal;font-size:1.2rem;line-height:1}
+.dg-track a b{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase}
+.dg-track a span{font-size:.68rem;color:#64748b;font-variant-numeric:tabular-nums}
+.dg-track a.is-active{background:#0f172a;border-color:#0f172a;color:#fff}
+.dg-track a.is-active span{color:#cbd5e1}
+
+/* ── Results ledger layout ── */
+.dg-res-page{max-width:1180px;margin:0 auto;padding:18px 16px 48px;color:#0f172a}
+.dg-res-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #e2e8f0}
+.dg-res-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.dg-res-brand img{height:28px;width:auto;display:block}
+.dg-res-brand-text{min-width:0}
+.dg-res-brand-text strong{display:block;font-size:.95rem;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.dg-res-brand-text span{display:block;font-size:.78rem;color:#64748b;margin-top:2px}
+.dg-res-toggle{display:inline-flex;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:3px;gap:2px}
+.dg-res-toggle a{padding:8px 16px;border-radius:999px;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-decoration:none;color:#64748b}
+.dg-res-toggle a.is-active{background:#0f172a;color:#fff}
+.dg-res-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 18px}
+.dg-res-head h1{font-size:2rem;font-weight:800;letter-spacing:-.02em;margin:0;text-align:left;line-height:1.15}
+.dg-res-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#ecfdf5;border:1px solid #a7f3d0;color:#047857;font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.dg-res-panel{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-res-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end}
+.dg-res-filters label{display:block;font-size:.68rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-bottom:5px}
+.dg-res-filters select,.dg-res-filters input{width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;background:#fff;color:#0f172a}
+.dg-res-pills{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #f1f5f9}
+.dg-res-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:.78rem;font-weight:700;text-decoration:none;cursor:pointer}
+.dg-res-pill.is-active{background:#0f172a;border-color:#0f172a;color:#fff}
+.dg-res-pill-count{display:inline-flex;min-width:1.4em;justify-content:center;padding:0 5px;border-radius:999px;background:rgba(148,163,184,.25);font-size:.7rem}
+.dg-res-pill.is-active .dg-res-pill-count{background:rgba(255,255,255,.2)}
+.dg-res-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
+.dg-res-reset{font-size:.82rem;font-weight:600;color:#64748b;text-decoration:none}
+.dg-res-reset:hover{color:#0f172a}
+.dg-res-btn{padding:9px 16px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-weight:700;font-size:.88rem;cursor:pointer}
+.dg-res-btn:hover{background:#1d4ed8}
+.dg-res-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.dg-res-kpi{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px 14px 12px;box-shadow:0 1px 2px rgba(15,23,42,.04);border-top:3px solid #cbd5e1}
+.dg-res-kpi.k-record{border-top-color:#64748b}
+.dg-res-kpi.k-win{border-top-color:#2563eb}
+.dg-res-kpi.k-profit{border-top-color:#059669}
+.dg-res-kpi.k-roi{border-top-color:#0d9488}
+.dg-res-kpi.k-pending{border-top-color:#f59e0b}
+.dg-res-kpi .k{font-size:.68rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.dg-res-kpi .v{font-size:1.35rem;font-weight:800;margin-top:6px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.dg-res-kpi .s{font-size:.75rem;color:#94a3b8;margin-top:4px}
+.dg-res-bar{height:6px;border-radius:999px;background:#e2e8f0;margin-top:10px;overflow:hidden}
+.dg-res-bar > i{display:block;height:100%;border-radius:999px;background:#2563eb}
+.dg-res-cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.dg-res-cat{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-res-cat h3{margin:0 0 10px;font-size:.82rem;font-weight:800;letter-spacing:.02em}
+.dg-res-cat-row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.dg-res-cat .rec{font-size:.95rem;font-weight:700;font-variant-numeric:tabular-nums}
+.dg-res-cat .pct{font-size:.78rem;color:#64748b}
+.dg-res-cat .pl{margin-top:8px;font-size:1.05rem;font-weight:800;font-variant-numeric:tabular-nums}
+.dg-res-table-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-res-table-card h2{margin:0;padding:14px 16px 12px;font-size:.95rem;font-weight:800}
+.dg-res-table-card .dg-muted{padding:0 16px 10px;margin:0}
+.dg-res-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.dg-res-table{width:100%;border-collapse:collapse;font-size:.86rem}
+.dg-res-table thead th{background:#0f172a;color:#fff;font-size:.68rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:10px 12px;text-align:left;white-space:nowrap}
+.dg-res-table tbody td{padding:11px 12px;border-bottom:1px solid #f1f5f9;vertical-align:middle;font-variant-numeric:tabular-nums}
+.dg-res-table tbody tr:last-child td{border-bottom:0}
+.dg-res-table tbody tr:hover td{background:#f8fafc}
+.dg-res-model{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.dg-res-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:#94a3b8}
+.dg-res-dot.m-efficiency,.dg-res-dot.m-prediction-lab{background:#22c55e}
+.dg-res-dot.m-edge{background:#3b82f6}
+.dg-res-dot.m-grinder2{background:#a855f7}
+.dg-res-dot.m-takedown{background:#f59e0b}
+.dg-res-dot.m-xgboost,.dg-res-dot.m-xsharp{background:#ef4444}
+.dg-res-dot.m-ensemble{background:#64748b}
+.dg-res-sel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#0f172a;color:#fff;padding:14px 16px}
+.dg-res-sel-head h2{margin:0;font-size:.95rem;font-weight:800;color:#fff}
+.dg-res-sel-head .dg-muted{color:#94a3b8;padding:0;margin:0}
+.dg-res-sel-body{padding:0}
+.dg-res-empty{padding:28px 16px;text-align:center;color:#64748b;font-size:.9rem}
+.dg-res-sel-foot{padding:14px 16px;border-top:1px solid #f1f5f9;display:flex;flex-direction:column;align-items:center;gap:10px}
+@media(max-width:900px){
+  .dg-res-kpis,.dg-res-cats,.dg-res-grid2,.dg-res-filters{grid-template-columns:1fr 1fr}
+  .dg-res-actions{margin-left:0;width:100%}
+}
+@media(max-width:800px){
+  .dg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dg-filters{grid-template-columns:1fr 1fr}
+}
+@media(max-width:560px){
+  .dg-res-kpis,.dg-res-cats,.dg-res-grid2,.dg-res-filters{grid-template-columns:1fr}
+  .dg-res-head h1{font-size:1.55rem}
+}
+
+/* React iframe embed: content only (left rail + site chrome live in React). */
+body.dg-embed .navbar,
+body.dg-embed header,
+body.dg-embed .site-footer,
+body.dg-embed .share-strip,
+body.dg-embed .dg-left,
+body.dg-embed .dg-tabs,
+body.dg-embed .dg-wrap > h1,
+body.dg-embed .dg-lead,
+body.dg-embed .dg-res-head,
+body.dg-embed .dg-res-toggle { display: none !important; }
+body.dg-embed .dg-shell { display: block; max-width: none; padding: 0; grid-template-columns: 1fr; }
+body.dg-embed .dg-center-box,
+body.dg-embed .dg-res-page { border: 0; box-shadow: none; padding: 0; background: transparent; }
+/* Site-matching shell: left sport rail + center board (same idea as pl-body). */
+.dg-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;max-width:1280px;margin:0 auto;padding:12px 16px 40px;align-items:start}
+.dg-shell .pl-left,.dg-left{position:sticky;top:12px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 10px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-left-title{font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#64748b;padding:4px 8px 10px}
+.dg-sport-link{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:10px;text-decoration:none;color:#0f172a;font-weight:700;font-size:.9rem}
+.dg-sport-link:hover{background:#f8fafc}
+.dg-sport-link.is-active{background:#0f172a;color:#fff}
+.dg-sport-link .dg-count{font-size:.75rem;font-weight:700;color:#64748b;font-variant-numeric:tabular-nums}
+.dg-sport-link.is-active .dg-count{color:#cbd5e1}
+.dg-center{min-width:0}
+.dg-center-box{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:16px 16px 22px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dg-wrap{max-width:none;margin:0;padding:0}
+.dg-wrap h1,.dg-res-head h1{text-align:left}
+.dg-lead{text-align:left;margin:0 0 14px}
+.dg-tabs{justify-content:flex-start}
+.dg-track-wrap{display:none !important} /* sports chosen in left rail */
+.dg-res-page{max-width:none;margin:0;padding:0}
+.dg-res-top{display:none !important} /* drop the odd brand box; site header is enough */
+.dg-res-brand{display:none !important}
+@media(max-width:900px){
+  .dg-shell{grid-template-columns:1fr}
+  .dg-left{position:static}
+  .dg-left-nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+  .dg-sport-link{flex:0 0 auto;white-space:nowrap}
+}
+
+html,body{margin:0;padding:0;background:transparent;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+body.dg-embed{padding:0}
+.dg-embed-root{padding:0 2px 12px}
+.dg-res-page{max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+.dg-res-cats{grid-template-columns:1fr !important}
+.dg-res-grid2{grid-template-columns:1fr !important}
+.dg-res-kpis{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+@media(min-width:700px){.dg-res-kpis{grid-template-columns:repeat(3,minmax(0,1fr)) !important}}
+.dg-tabs,.dg-left,.dg-res-head,.dg-res-toggle,.dg-res-top{display:none !important}
+
+</style>
+</head>
+<body class="dg-embed">
+<div class="dg-embed-root dg-res-page">
+{% set market_count = ([by_category.moneyline.n > 0, by_category.spread.n > 0]|select|list|length) %}
+<section class="dg-res-panel">
+    <form method="get" action="/classic/dogs" id="dg-res-form" target="_self">
+      <input type="hidden" name="tab" value="results">
+      <input type="hidden" name="embed" value="1">
+      <p class="dg-filter-status dg-muted" style="margin:0 0 10px;font-size:.82rem;">
+        Showing <strong>{{ filters.start }}</strong> → <strong>{{ filters.end }}</strong>
+        · {{ overall.graded }} graded
+        · {{ rows_total }} picks
+        {% if earliest_logged %}
+        · earliest logged <strong>{{ earliest_logged }}</strong>
+        {% endif %}
+      </p>
+      <div class="dg-res-filters">
+        <div>
+          <label for="sport">Sport</label>
+          <select id="sport" name="sport">
+            {% for s in sports %}
+            <option value="{{ s }}" {% if filters.sport == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="model">Model</label>
+          <select id="model" name="model">
+            <option value="">All Models</option>
+            {% for m in models %}
+            <option value="{{ m.model_id }}" {% if filters.model == m.model_id %}selected{% endif %}>{{ m.model_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="market">Market</label>
+          <select id="market" name="market">
+            {% for key, label in markets.items() %}
+            <option value="{{ key }}" {% if filters.market == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="start">From</label>
+          <input id="start" type="date" name="start" value="{{ filters.start }}">
+        </div>
+        <div>
+          <label for="end">To</label>
+          <input id="end" type="date" name="end" value="{{ filters.end }}">
+        </div>
+      </div>
+      <div class="dg-res-pills">
+        <button type="button" class="dg-res-pill {% if not filters.market %}is-active{% endif %}" data-market="">
+          All Markets <span class="dg-res-pill-count">{{ market_count }}</span>
+        </button>
+        <button type="button" class="dg-res-pill {% if filters.market == 'moneyline' %}is-active{% endif %}" data-market="moneyline">Underdog Moneyline</button>
+        <button type="button" class="dg-res-pill {% if filters.market == 'spread' %}is-active{% endif %}" data-market="spread">Underdog Spreads</button>
+        <div class="dg-res-actions">
+          <button class="dg-res-btn" type="submit">Apply Filters</button>
+          <a class="dg-res-reset" href="/classic/dogs?tab=results&amp;embed=1&amp;sport={{ filters.sport or 'NBA' }}">Reset</a>
+        </div>
+      </div>
+    </form>
+    <script>
+    (function () {
+      var form = document.getElementById('dg-res-form');
+      var sel = document.getElementById('market');
+      if (!form || !sel) return;
+      form.querySelectorAll('.dg-res-pill[data-market]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          sel.value = btn.getAttribute('data-market') || '';
+          form.submit();
+        });
+      });
+      // Keep Apply Filters inside this iframe (never break out to the React shell).
+      form.addEventListener('submit', function () {
+        try {
+          if (!form.querySelector('input[name="embed"]')) {
+            var emb = document.createElement('input');
+            emb.type = 'hidden'; emb.name = 'embed'; emb.value = '1';
+            form.appendChild(emb);
+          }
+        } catch (err) {}
+      });
+    })();
+    </script>
+  </section>
+<section class="dg-res-kpis" aria-label="Overall results">
+    <div class="dg-res-kpi k-record">
+      <div class="k">Graded Record</div>
+      <div class="v">{{ overall.record }}</div>
+      <div class="s">{{ overall.graded }} graded decisions</div>
+    </div>
+    <div class="dg-res-kpi k-win">
+      <div class="k">Win Rate</div>
+      <div class="v">{{ overall.win_pct }}</div>
+      <div class="dg-res-bar" aria-hidden="true"><i style="width:{{ overall.win_rate_num|round(1) }}%"></i></div>
+    </div>
+    <div class="dg-res-kpi k-profit">
+      <div class="k">Net Profit / Loss</div>
+      <div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{% if overall.profit_cents > 0 %}+{% endif %}{{ overall.profit }}</div>
+      <div class="s">{% if overall.priced or overall.pushes %}{% if overall.units > 0 %}+{% endif %}{{ '%.2f'|format(overall.units) }} units{% else %}—{% endif %}</div>
+    </div>
+    <div class="dg-res-kpi k-roi">
+      <div class="k">Return on Investment</div>
+      <div class="v {% if overall.profit_cents > 0 %}dg-pos{% elif overall.profit_cents < 0 %}dg-neg{% endif %}">{% if overall.roi != '—' and overall.profit_cents > 0 %}+{% endif %}{{ overall.roi }}</div>
+      <div class="s">Verified odds only</div>
+    </div>
+    <div class="dg-res-kpi k-pending">
+      <div class="k">Pending</div>
+      <div class="v">{{ overall.pending }}</div>
+      <div class="s">Awaiting final score</div>
+    </div>
+  </section>
+  {% if overall.unpriced %}
+  <p class="dg-muted" style="margin:-8px 0 14px;">{{ overall.unpriced }} settled pick(s) had no saved odds and are excluded from ROI.</p>
+  {% endif %}
+
+  <section class="dg-res-cats" aria-label="By market type">
+    {% for key in ['moneyline', 'spread'] %}
+    {% set c = by_category[key] %}
+    <article class="dg-res-cat">
+      <h3>{{ c.label }}</h3>
+      <div class="dg-res-cat-row">
+        <span class="rec">{{ c.record }}</span>
+        <span class="pct">{{ c.win_pct }}</span>
+      </div>
+      <div class="pl {% if c.profit_cents > 0 %}dg-pos{% elif c.profit_cents < 0 %}dg-neg{% endif %}">
+        {% if c.n == 0 %}—{% else %}{% if c.profit_cents > 0 %}+{% endif %}{{ c.profit }}{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+
+  <section class="dg-res-table-card">
+    <h2>Underdog Moneyline — Straight Up by Model</h2>
+    <p class="dg-muted">Plus-money straight-up record in this filter.</p>
+    <div class="dg-scroll">
+      <table class="dg-res-table">
+        <thead>
+          <tr>
+            <th>Model</th><th>Predictions</th><th>Record (W-L-P)</th><th>Win %</th><th>Profit ($100U)</th><th>ROI</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for m in by_su_model %}
+          <tr>
+            <td>
+              <span class="dg-res-model">
+                <span class="dg-res-dot m-{{ m.model_id }}"></span>
+                {{ m.model_name }}
+              </span>
+            </td>
+            <td>{{ m.n }}</td>
+            <td>{{ m.record }}</td>
+            <td>{{ m.win_pct }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.profit_cents > 0 %}+{% endif %}{{ m.profit }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.roi != '—' and m.profit_cents > 0 %}+{% endif %}{{ m.roi }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="dg-muted">No underdog moneyline picks in this range.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dg-res-table-card">
+    <h2>Underdog Spreads</h2>
+    <p class="dg-muted">Prediction Lab &amp; XSharp dog sides only.</p>
+    <div class="dg-scroll">
+      <table class="dg-res-table">
+        <thead>
+          <tr>
+            <th>Model</th><th>Predictions</th><th>Record</th><th>Win %</th><th>Profit</th><th>ROI</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for m in by_spread_model %}
+          <tr>
+            <td>
+              <span class="dg-res-model">
+                <span class="dg-res-dot m-{{ m.model_id }}"></span>
+                {{ m.model_name }}
+              </span>
+            </td>
+            <td>{{ m.n }}</td>
+            <td>{{ m.record }}</td>
+            <td>{{ m.win_pct }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.n and m.profit_cents > 0 %}+{% endif %}{{ m.profit if m.n else '—' }}</td>
+            <td class="{% if m.profit_cents > 0 %}dg-pos{% elif m.profit_cents < 0 %}dg-neg{% endif %}">{% if m.n and m.roi != '—' and m.profit_cents > 0 %}+{% endif %}{{ m.roi if m.n else '—' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="dg-muted">No underdog spread picks in this range.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dg-res-table-card">
+    <div class="dg-res-sel-head">
+      <div>
+        <h2>Graded &amp; Logged Selections</h2>
+        <p class="dg-muted" id="dg-sel-count" style="margin-top:4px">
+          {% if rows_total %}
+          <span id="dg-sel-hint"><strong>{{ rows_total }}</strong> matching — press Load selections ({{ rows_limit }} at a time).</span>
+          Showing <strong id="dg-shown">0</strong> of <strong id="dg-total">{{ rows_total }}</strong>.
+          {% else %}
+          No underdog selections for these filters.
+          {% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="dg-res-sel-body dg-scroll">
+      <table class="dg-res-table">
+        <thead>
+          <tr>
+            <th>Date</th><th>Model</th><th>Sport</th><th>Matchup</th><th>Market</th>
+            <th>Selection</th><th>Odds</th><th>Result</th><th>P/L</th><th>Running</th>
+          </tr>
+        </thead>
+        <tbody id="dg-sel-body">
+          <tr id="dg-sel-placeholder"><td colspan="10" class="dg-res-empty">Selections stay unloaded until you press the button below — keeps the page fast.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="dg-res-sel-foot">
+      <div class="dg-load" id="dg-load-wrap" {% if rows_next_offset is none %}hidden{% endif %}>
+        <button type="button" class="dg-res-btn" id="dg-load-more"
+          data-offset="0"
+          data-limit="{{ rows_limit }}"
+          data-total="{{ rows_total }}"
+          data-sport="{{ filters.sport }}"
+          data-model="{{ filters.model }}"
+          data-market="{{ filters.market }}"
+          data-start="{{ filters.start }}"
+          data-end="{{ filters.end }}">Load selections ({{ rows_limit }} at a time)</button>
+      </div>
+      <p class="dg-muted" style="margin:0;align-self:flex-start;">Synced {{ sync.inserted or 0 }} new / {{ sync.settled or 0 }} settled{% if sync.dropped_fake_consensus %} · removed {{ sync.dropped_fake_consensus }} duplicate Consensus spread/total rows{% endif %}{% if sync.error %} · sync note: {{ sync.error }}{% endif %}.</p>
+    </div>
+  </section>
+
+  <script>
+  (function () {
+    var btn = document.getElementById('dg-load-more');
+    var body = document.getElementById('dg-sel-body');
+    var wrap = document.getElementById('dg-load-wrap');
+    var shownEl = document.getElementById('dg-shown');
+    if (!btn || !body) return;
+    var shown = 0;
+    var first = true;
+    var limit = parseInt(btn.getAttribute('data-limit'), 10) || 10;
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function plClass(cents) {
+      if (cents == null) return '';
+      if (cents > 0) return 'dg-pos';
+      if (cents < 0) return 'dg-neg';
+      return '';
+    }
+    btn.addEventListener('click', function () {
+      var offset = parseInt(btn.getAttribute('data-offset'), 10) || 0;
+      var q = new URLSearchParams({
+        offset: String(offset),
+        limit: String(limit),
+        start: btn.getAttribute('data-start') || '',
+        end: btn.getAttribute('data-end') || '',
+        sport: btn.getAttribute('data-sport') || '',
+        model: btn.getAttribute('data-model') || '',
+        market: btn.getAttribute('data-market') || ''
+      });
+      btn.disabled = true;
+      btn.textContent = 'Loading…';
+      fetch('/dogs/api/selections?' + q.toString(), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (first) {
+            var ph = document.getElementById('dg-sel-placeholder');
+            if (ph) ph.remove();
+            var hint = document.getElementById('dg-sel-hint');
+            if (hint) hint.remove();
+            first = false;
+          }
+          (data.rows || []).forEach(function (r) {
+            var tr = document.createElement('tr');
+            var match = esc(r.matchup) + (r.score ? '<div class="dg-muted">' + esc(r.score) + '</div>' : '');
+            tr.innerHTML =
+              '<td>' + esc(r.game_date) + '</td>' +
+              '<td>' + esc(r.model_name) + '</td>' +
+              '<td>' + esc(r.sport) + '</td>' +
+              '<td>' + match + '</td>' +
+              '<td>' + esc(r.market_label) + '</td>' +
+              '<td>' + esc(r.selection) + '</td>' +
+              '<td>' + esc(r.odds) + '</td>' +
+              '<td class="dg-res ' + esc(r.result) + '">' + esc(r.result_label) + '</td>' +
+              '<td class="' + plClass(r.profit_cents) + '">' + esc(r.profit) + '</td>' +
+              '<td>' + esc(r.running) + '</td>';
+            body.appendChild(tr);
+          });
+          shown += (data.rows || []).length;
+          if (shownEl) shownEl.textContent = String(shown);
+          if (data.next_offset == null) {
+            if (wrap) wrap.hidden = true;
+          } else {
+            btn.setAttribute('data-offset', String(data.next_offset));
+            btn.disabled = false;
+            btn.textContent = 'Load more selections';
+          }
+        })
+        .catch(function () {
+          btn.disabled = false;
+          btn.textContent = first ? ('Load selections (' + limit + ' at a time)') : 'Load more selections';
+        });
+    });
+  })();
+  </script>
+</div>
+</body>
+</html>
