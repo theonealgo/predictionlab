@@ -16,7 +16,7 @@ body.sport-nhl .pl-center .games-grid {
   --nhl-v2-ink: #0f172a;
   --nhl-v2-muted: #64748b;
   --nhl-v2-line: #e2e8f0;
-  --nhl-v2-soft: #f8fafc;
+  --nhl-v2-soft: #ffffff;
   --nhl-v2-green: #067647;
   --nhl-v2-green-bg: rgba(16, 185, 129, 0.08);
   --nhl-v2-green-bd: rgba(16, 185, 129, 0.55);
@@ -419,7 +419,7 @@ body.sport-nhl .pl-center .games-grid {
 
 /* Details drawer — match mock */
 .nhl-pick-v2 ~ .card-footer {
-  background: #f8fafc;
+  background: #ffffff;
   border-top: 1px solid var(--nhl-v2-line);
   padding: 12px 16px;
 }
@@ -433,13 +433,13 @@ body.sport-nhl .pl-center .games-grid {
 }
 
 .nhl-pick-v2 ~ .card-details {
-  background: #f8fafc;
+  background: #ffffff;
   padding: 4px 0 12px;
 }
 
 .nhl-pick-v2 ~ .card-details .odds-pricing-section {
   background: #fff;
-  border: 1px solid var(--nhl-v2-line);
+  border: 1px solid #475569;
   border-radius: 12px;
   margin: 10px 16px;
   overflow: hidden;
@@ -468,18 +468,17 @@ body.sport-nhl .pl-center .games-grid {
 
 .nhl-pick-v2 ~ .card-details .proj-score-box {
   margin: 0;
-  border: none;
-  border-top: 1px solid var(--nhl-v2-line);
+  border: 1px solid #475569;
   border-radius: 0;
-  background: #f8fafc;
+  background: #ffffff;
   padding: 12px 14px 14px;
 }
 
 .nhl-pick-v2 ~ .card-details .pick-conf-bar {
   margin: 8px 16px 0;
   padding: 0;
-  background: transparent;
-  border: none;
+  background: #ffffff;
+  border-top: 1px solid var(--nhl-v2-line);
 }
 
 .nhl-pick-v2 ~ .card-details .pick-conf-title-row {

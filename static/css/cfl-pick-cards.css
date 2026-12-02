@@ -84,9 +84,9 @@ html body[data-sandbox-sport="cfl"] .daily-tally-grid {
 
 html body[data-sport="cfl"] .game-card[data-league="CFL"] .odds-pricing-section,
 html body[data-sandbox-sport="cfl"] .game-card[data-league="CFL"] .odds-pricing-section {
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border: 1px solid #475569;
   padding: 10px 12px 12px;
-  background: #f8fafc;
+  background: #ffffff;
 }
 
 html body[data-sport="cfl"] .pc-box.correct .pc-side,
@@ -109,7 +109,7 @@ html body[data-sandbox-sport="cfl"] .pick-no { color: #b91c1c; }
   padding: 0 12px 12px;
 }
 .cfl-result-chip {
-  background: #f8fafc;
+  background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 8px 10px;
@@ -277,10 +277,10 @@ html body[data-sport="cfl"] .line-chip,
 html body[data-sandbox-sport="cfl"] .line-chip {
   flex: 1;
   text-align: center;
-  background: #f8fafc;
+  background: #ffffff;
   border-radius: 10px;
   padding: 8px 6px;
-  border: 1px solid #f1f5f9;
+  border: 1px solid #E2E8F0;
 }
 html body[data-sport="cfl"] .line-chip-label,
 html body[data-sandbox-sport="cfl"] .line-chip-label {

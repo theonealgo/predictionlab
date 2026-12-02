@@ -61,7 +61,7 @@ body.sport-mlb .pl-center .games-grid {
   --pl-v2-ink: #0f172a;
   --pl-v2-muted: #64748b;
   --pl-v2-line: #e2e8f0;
-  --pl-v2-soft: #f8fafc;
+  --pl-v2-soft: #ffffff;
   --pl-v2-green: #067647;
   --pl-v2-green-bg: rgba(16, 185, 129, 0.08);
   --pl-v2-green-bd: rgba(16, 185, 129, 0.55);
@@ -486,7 +486,7 @@ body.sport-mlb .pl-center .games-grid {
 
 /* Details drawer — match mock */
 .pl-pick-v2 ~ .card-footer {
-  background: #f8fafc;
+  background: #ffffff;
   border-top: 1px solid var(--pl-v2-line);
   padding: 12px 16px;
 }
@@ -500,13 +500,13 @@ body.sport-mlb .pl-center .games-grid {
 }
 
 .pl-pick-v2 ~ .card-details {
-  background: #f8fafc;
+  background: #ffffff;
   padding: 4px 0 12px;
 }
 
 .pl-pick-v2 ~ .card-details .odds-pricing-section {
   background: #fff;
-  border: 1px solid var(--pl-v2-line);
+  border: 1px solid #475569;
   border-radius: 12px;
   margin: 10px 16px;
   overflow: hidden;
@@ -535,18 +535,17 @@ body.sport-mlb .pl-center .games-grid {
 
 .pl-pick-v2 ~ .card-details .proj-score-box {
   margin: 0;
-  border: none;
-  border-top: 1px solid var(--pl-v2-line);
+  border: 1px solid #475569;
   border-radius: 0;
-  background: #f8fafc;
+  background: #ffffff;
   padding: 12px 14px 14px;
 }
 
 .pl-pick-v2 ~ .card-details .pick-conf-bar {
   margin: 8px 16px 0;
   padding: 0;
-  background: transparent;
-  border: none;
+  background: #ffffff;
+  border-top: 1px solid var(--pl-v2-line);
 }
 
 .pl-pick-v2 ~ .card-details .pick-conf-title-row {

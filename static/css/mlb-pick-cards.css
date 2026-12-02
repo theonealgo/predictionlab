@@ -42,7 +42,7 @@
         .league-badge { font-size:0.68em; font-weight:800; letter-spacing:0.25px; padding:4px 10px; border-radius:20px; background:rgba(201,162,39,0.14); color:#0c1e3a; border:1px solid rgba(201,162,39,0.25); }
         .game-time { font-size:0.7em; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.3px; }
         .matchup-row { display:grid; grid-template-columns:1fr auto 1fr; align-items:start; gap:6px; padding:14px 12px 10px; }
-        .team-slot { display:flex; flex-direction:column; align-items:center; text-align:center; padding:10px 8px 12px; border-radius:12px; border:2px solid transparent; min-width:0; }
+        .team-slot { display:flex; flex-direction:column; align-items:center; text-align:center; padding:10px 8px 12px; border-radius:12px; border:1px solid #E2E8F0; background:#ffffff; min-width:0; }
         .team-slot.favored { border-color:rgba(0,192,118,0.35); background:rgba(0,192,118,0.08); }
         .matchup-row .team-logo { width:52px; height:52px; object-fit:contain; margin-bottom:6px; }
         .matchup-row .team-name { font-size:0.8em; font-weight:800; margin-bottom:4px; line-height:1.2; }
@@ -76,7 +76,7 @@
         .kalshi-stat-val{font-size:1.05em;font-weight:800;color:#0f172a;font-variant-numeric:tabular-nums;margin-top:4px}
         @media (max-width:640px){.kalshi-chip-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.kalshi-side:nth-child(1),.kalshi-side:nth-child(2){border-bottom:1px solid rgba(167,243,208,.7)}.kalshi-side:nth-child(2),.kalshi-stat:nth-child(3){border-right:none}}
         .lines-strip { display:flex; align-items:stretch; justify-content:space-between; gap:8px; padding:10px 14px 12px; border-top:1px solid #f1f5f9; margin-top:2px; }
-        .line-chip { flex:1; text-align:center; background:#f8fafc; border-radius:10px; padding:8px 6px; border:1px solid #f1f5f9; }
+        .line-chip { flex:1; text-align:center; background:#ffffff; border-radius:10px; padding:8px 6px; border:1px solid #E2E8F0; }
         .line-chip-label { font-size:0.6em; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:#64748b; margin-bottom:2px; }
         .line-chip-val { font-size:0.84em; font-weight:800; color:#0f172a; }
         .line-chip.edge-chip { flex:0 0 auto; min-width:68px; }
@@ -95,7 +95,7 @@
         .view-details-btn:hover { color:#c9a227; }
         .view-details-btn .chevron { display:inline-block; transition:transform 0.2s; font-size:1.1em; }
         .pick-card.is-expanded .view-details-btn .chevron { transform:rotate(-180deg); }
-        .card-details { border-top:1px solid #E2E8F0; background:#f8fafc; }
+        .card-details { border-top:1px solid #E2E8F0; background:#ffffff; }
         .card-details[hidden] { display:none; }
         .card-hero { padding:12px 12px 10px; border-bottom:1px solid #E2E8F0; }
         .card-hero-meta-line { text-align:center; font-size:0.68em; color:#64748b; text-transform:uppercase; font-weight:600; margin-bottom:10px; }
@@ -116,7 +116,7 @@
         .final-score { font-size:1.2em; font-weight:800; color:#0f172a; }
         .final-score.score-winner { color:#067647; }
         .odds-pricing-table th.col-books, .val-books { color:#0f766e; }
-        .proj-score-box { margin-top:8px; padding:8px 10px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; }
+        .proj-score-box { margin-top:8px; padding:8px 10px; background:#fff; border:1px solid #475569; border-radius:8px; }
         .proj-score-title { font-size:0.68em; text-transform:uppercase; font-weight:700; color:#0F172A; margin-bottom:6px; }
         .proj-row { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid #f1f5f9; font-size:0.78em; font-weight:600; }
         .proj-row:first-of-type { border-top:none; padding-top:0; }
@@ -196,7 +196,7 @@
         .ensemble-badge { background:rgba(16,185,129,0.2); border:1px solid #067647; color:#067647; padding:5px; border-radius:5px; text-align:center; font-weight:700; margin-top:4px; font-size:0.8em; }
 
         /* Pick confidence strip (all sports — same footprint) */
-        .pick-conf-bar { border-top:1px solid rgba(15,23,42,0.08); padding:10px 12px 12px; background:rgba(15,23,42,0.03); }
+        .pick-conf-bar { border-top:1px solid #E2E8F0; padding:10px 12px 12px; background:#ffffff; }
         .pick-conf-title { font-size:0.68em; color:#0F172A; text-transform:uppercase; font-weight:700; letter-spacing:0.5px; margin-bottom:8px; }
         .pick-conf-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; align-items:stretch; }
         @media(max-width:520px){ .pick-conf-grid{ grid-template-columns:repeat(3,1fr); } }
@@ -277,11 +277,11 @@
         /* Premium content — print-hidden only (text must be copiable for analysis) */
         @media print { .premium-protected { display:none !important; } }
         /* Odds & pricing table (PL Model + XSharp — predictions page only) */
-        .odds-pricing-section { border-top:1px solid rgba(15,23,42,0.08); padding:10px 12px 12px; background:#f8fafc; overflow-x:auto; }
+        .odds-pricing-section { border:1px solid #475569; padding:10px 12px 12px; background:#ffffff; overflow-x:auto; }
         .odds-pricing-title { font-size:0.68em; color:#0F172A; text-transform:uppercase; font-weight:700; letter-spacing:0.5px; margin-bottom:8px; }
         .odds-pricing-table { width:100%; border-collapse:collapse; font-size:0.8em; }
-        .odds-pricing-table th { text-align:left; font-weight:700; padding:7px 8px; border-bottom:1px solid #e2e8f0; color:#64748b; font-size:0.72em; text-transform:uppercase; letter-spacing:0.3px; }
-        .odds-pricing-table td { padding:7px 8px; border-bottom:1px solid #f1f5f9; vertical-align:middle; color:#0f172a; font-weight:600; }
+        .odds-pricing-table th { text-align:left; font-weight:700; padding:7px 8px; border-bottom:1px solid #475569; color:#64748b; font-size:0.72em; text-transform:uppercase; letter-spacing:0.3px; }
+        .odds-pricing-table td { padding:7px 8px; border-bottom:1px solid #94a3b8; vertical-align:middle; color:#0f172a; font-weight:600; }
         .odds-pricing-table tr:last-child td { border-bottom:none; }
         .odds-pricing-table th.col-pl { color:#92400e; }
         .odds-pricing-table th.col-xs { color:#1d4ed8; }
@@ -338,7 +338,7 @@ body.sport-nba .pl-center .games-grid {
   --nba-v2-ink: #0f172a;
   --nba-v2-muted: #64748b;
   --nba-v2-line: #e2e8f0;
-  --nba-v2-soft: #f8fafc;
+  --nba-v2-soft: #ffffff;
   --nba-v2-green: #067647;
   --nba-v2-green-bg: rgba(16, 185, 129, 0.08);
   --nba-v2-green-bd: rgba(16, 185, 129, 0.55);
@@ -741,7 +741,7 @@ body.sport-nba .pl-center .games-grid {
 
 /* Details drawer — match mock */
 .nba-pick-v2 ~ .card-footer {
-  background: #f8fafc;
+  background: #ffffff;
   border-top: 1px solid var(--nba-v2-line);
   padding: 12px 16px;
 }
@@ -755,13 +755,13 @@ body.sport-nba .pl-center .games-grid {
 }
 
 .nba-pick-v2 ~ .card-details {
-  background: #f8fafc;
+  background: #ffffff;
   padding: 4px 0 12px;
 }
 
 .nba-pick-v2 ~ .card-details .odds-pricing-section {
   background: #fff;
-  border: 1px solid var(--nba-v2-line);
+  border: 1px solid #475569;
   border-radius: 12px;
   margin: 10px 16px;
   overflow: hidden;
@@ -790,18 +790,17 @@ body.sport-nba .pl-center .games-grid {
 
 .nba-pick-v2 ~ .card-details .proj-score-box {
   margin: 0;
-  border: none;
-  border-top: 1px solid var(--nba-v2-line);
+  border: 1px solid #475569;
   border-radius: 0;
-  background: #f8fafc;
+  background: #ffffff;
   padding: 12px 14px 14px;
 }
 
 .nba-pick-v2 ~ .card-details .pick-conf-bar {
   margin: 8px 16px 0;
   padding: 0;
-  background: transparent;
-  border: none;
+  background: #ffffff;
+  border-top: 1px solid var(--nba-v2-line);
 }
 
 .nba-pick-v2 ~ .card-details .pick-conf-title-row {
