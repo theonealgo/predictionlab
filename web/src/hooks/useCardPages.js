@@ -54,11 +54,12 @@ const identity = (card) => /data-game-id="([^"]+)"/.exec(card.html || '')?.[1]
 // Soccer passes league= so the first 10 are that league (not a mixed global page).
 export const CARDS_PAGE_SIZE = 10;
 
-export default function useCardPages(slug, enabled = true, span = 0, league = null) {
+export default function useCardPages(slug, enabled = true, span = 0, league = null, pageSize = CARDS_PAGE_SIZE) {
   const leagueQ = league && league !== 'All'
     ? `&league=${encodeURIComponent(league)}`
     : '';
-  const path = `/api/web/sports/${slug}/cards?limit=${CARDS_PAGE_SIZE}&span=${span}${leagueQ}`;
+  const size = Math.max(1, Math.min(50, Number(pageSize) || CARDS_PAGE_SIZE));
+  const path = `/api/web/sports/${slug}/cards?limit=${size}&span=${span}${leagueQ}`;
   const [payload, setPayload] = useState(() => {
     const saved = enabled ? peekJson(path) : null;
     return saved

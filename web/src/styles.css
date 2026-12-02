@@ -21,6 +21,17 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
 }
 
+/* Footer stays the last section. On a short page the column grows above it,
+   so the viewport does not show a white band under the footer. */
+.pl-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.pl-app > .pl-body {
+  flex: 1 0 auto;
+}
+
 /* The header stays at the top of the screen while the page scrolls. */
 .pl-header-pin {
   position: sticky;
@@ -214,7 +225,7 @@ button {
   grid-template-columns: 300px minmax(0, 1fr);
   gap: 40px;
   align-items: start;
-  padding: 24px 40px 96px;
+  padding: 24px 40px 24px;
 }
 
 /* Models / blog pages: no sports left rail — full width for the page + blog box. */
@@ -2658,6 +2669,61 @@ body .game-card .pc-side {
   text-overflow: clip !important;
   max-height: none !important;
   height: auto !important;
+}
+/* Dogs only: red hue on the left corner of a chip that picked the underdog. */
+body .pl-card-row .pc-box.is-dog-pick,
+body .game-card .pc-box.is-dog-pick {
+  background:
+    linear-gradient(135deg, rgba(185, 28, 28, 0.34) 0%, rgba(185, 28, 28, 0.08) 28%, transparent 46%),
+    #fff;
+  border-color: transparent;
+  box-shadow: inset 3px 3px 0 rgba(185, 28, 28, 0.85);
+  border-radius: 12px;
+}
+body .pl-card-row .is-dog-spread,
+body .game-card .is-dog-spread,
+body .pl-card-row .sf-val.is-dog-spread,
+body .game-card .odds-pricing-table td.is-dog-spread,
+body .game-card .odds-pricing-table td.is-dog-spread * {
+  color: #b91c1c !important;
+  font-weight: 700;
+}
+/* Dogs cards only: red is the underdog mark. Odds and model labels that were brown are blue. */
+.pl-body.is-dogs-body .ml-src.pl,
+.pl-body.is-dogs-body .proj-model.pl,
+.pl-body.is-dogs-body .odds-pricing-table th.col-pl,
+.pl-body.is-dogs-body .odds-pricing-table .val-pl,
+.pl-body.is-dogs-body .ml-num.dog,
+.pl-body.is-dogs-body .book-ml.dog,
+.pl-body.is-dogs-body .team-odds.dog,
+.pl-body.is-dogs-body .ml-val.dog,
+.pl-body.is-dogs-body .pc-side,
+.pl-body.is-dogs-body .pc-side.home,
+.pl-body.is-dogs-body .pc-side.away {
+  color: #1d4ed8 !important;
+}
+.pl-body.is-dogs-body .pc-side,
+.pl-body.is-dogs-body .pc-side.home,
+.pl-body.is-dogs-body .pc-side.away {
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+}
+.pl-body.is-dogs-body .odds-pricing-table td.is-dog-spread,
+.pl-body.is-dogs-body .odds-pricing-table td.is-dog-spread * {
+  color: #b91c1c !important;
+}
+.pl-body.is-dogs-body .pl-right {
+  min-height: 0;
+  height: auto;
+}
+.pl-body.is-dogs-body .pl-results-frame,
+.pl-results-frame.dg-embed-frame {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  border: 0;
+  background: #fff;
 }
 
 @media (max-width: 980px) {

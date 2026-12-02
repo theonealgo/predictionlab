@@ -10,11 +10,17 @@ backups
 *.pyc
 sports_predictions_original.db
 *.db
+*.db.stale*
+*.sqlite
+*.sqlite-journal
 engines/cfl/database/*.db
 ufc_pipeline/database/*.db
 models/**/*.sqlite
-# Keep only the current Vite bundle in the image (index.html must match).
+# Keep only the Vite bundle named by static/web/index.html.
+# A stale exception 404s the module and the pushed site never paints.
 static/web/assets/index-*.js
-!static/web/assets/index-BSRUM2zL.js
+static/web/assets/index-*.css
+!static/web/assets/index-CdZBCxjR.js
+!static/web/assets/index-CTm24zi9.css
 agent-transcripts
 *.log

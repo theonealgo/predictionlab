@@ -45,14 +45,14 @@ _LAST_SYNC = 0.0
 _SYNC_EVERY_SEC = 900  # never scan the main DB on every visitor hit
 
 
-def _maybe_sync(*, since: str, until: str) -> dict:
+def _maybe_sync(*, since: str, until: str, force: bool = False) -> dict:
     """At most one Dogs scan per 15 minutes — page views must stay cheap."""
     global _LAST_SYNC
     now = time.time()
-    if now - _LAST_SYNC < _SYNC_EVERY_SEC:
+    if not force and now - _LAST_SYNC < _SYNC_EVERY_SEC:
         return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
     with _SYNC_LOCK:
-        if time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
+        if not force and time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
             return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
         try:
             info = scan.sync(since=since, until=until)
@@ -376,29 +376,52 @@ def _live_books_map(sport: str) -> dict[str, dict]:
 
 
 def _dog_side_from_mls(away_ml, home_ml) -> str:
-    """Return 'away' / 'home' underdog from American MLs, or ''."""
+    """Return 'away' / 'home' only when that side has a plus price.
+
+    Both prices minus (for example -115 and -105) is not an underdog.
+    """
     if away_ml is None or home_ml is None:
         return ""
     try:
         a, h = int(away_ml), int(home_ml)
     except (TypeError, ValueError):
         return ""
-    if a > 0 and h <= 0:
+    a_plus, h_plus = a > 0, h > 0
+    if a_plus and not h_plus:
         return "away"
-    if h > 0 and a <= 0:
+    if h_plus and not a_plus:
         return "home"
-    if a != h:
+    if a_plus and h_plus and a != h:
         return "away" if a > h else "home"
     return ""
+
+
+def _ensure_current_filter() -> dict:
+    """Rebuild today's plus-side dogs from stored lines. Does not fetch odds."""
+    today = _today_et().isoformat()
+    info = _maybe_sync(
+        since=today, until=today, force=not scan.filter_version_ok(),
+    )
+    return info or {}
 
 
 @bp.route("/dogs/api/sport-counts")
 def dogs_sport_counts_api():
     """Today's pending underdog game counts by sport (ET) for the React left rail."""
+    _ensure_current_filter()
     counts = _today_sport_counts()
+    seasons = {}
+    try:
+        from season_status import espn_in_season
+        for key in SPORT_TRACK:
+            flag = espn_in_season(key)
+            seasons[key] = True if flag is None else bool(flag)
+    except Exception:
+        seasons = {key: True for key in SPORT_TRACK}
     return jsonify({
         "today": _today_et().isoformat(),
         "counts": {key: int(counts.get(key) or 0) for key in SPORT_TRACK},
+        "in_season": seasons,
     })
 
 
@@ -426,8 +449,9 @@ def dogs_prediction_games_api():
     sport, model, market, _start, _end, _tab, _offset, _limit, days, _embed = _filters()
     if not sport:
         sport = _default_today_sport(_today_sport_counts()) or "NBA"
-    # Middle column = moneyline underdogs only (totals never; spreads stay on Results).
-    games, _sports = _prediction_games(sport, model, "moneyline", days=days)
+    # Middle column: a model took the plus-money side or the plus-spread side.
+    _ensure_current_filter()
+    games, _sports = _prediction_games(sport, model, market if market in ("moneyline", "spread") else "", days=days)
     return jsonify({
         "sport": sport,
         "days": int(days or 0),

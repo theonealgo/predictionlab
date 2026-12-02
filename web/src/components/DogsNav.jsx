@@ -23,23 +23,24 @@ function activeSport(address) {
 
 export default function DogsNav({ address }) {
   const [counts, setCounts] = useState({});
+  const [inSeason, setInSeason] = useState({});
   const sport = activeSport(address);
 
   useEffect(() => {
     let alive = true;
     getJson('/dogs/api/sport-counts', { maxAge: 30_000 })
-      .then((data) => { if (alive) setCounts(data?.counts || {}); })
+      .then((data) => {
+        if (!alive) return;
+        setCounts(data?.counts || {});
+        setInSeason(data?.in_season || {});
+      })
       .catch(() => {});
     return () => { alive = false; };
   }, [address]);
 
   const featured = SPORTS.filter((key) => (counts[key] || 0) > 0);
-  const other = SPORTS.filter((key) => (counts[key] || 0) === 0);
-
-  // #region agent log
-  useEffect(() => {
-  }, [sport, featured.length, other.length]);
-  // #endregion
+  const other = SPORTS.filter((key) => (counts[key] || 0) === 0 && inSeason[key] !== false);
+  const offseason = SPORTS.filter((key) => (counts[key] || 0) === 0 && inSeason[key] === false);
 
   return (
     <aside className="pl-left is-dogs-nav" aria-label="Dogs sports">
@@ -69,7 +70,22 @@ export default function DogsNav({ address }) {
                   className={`pl-sport-link${sport === key ? ' is-active' : ''}`}
                 >
                   <span>{NAMES[key] || key}</span>
-                  <span className="pl-sport-status">0</span>
+                  <span className="pl-sport-status">Today · 0</span>
+                </a>
+              ))}
+            </>
+          )}
+          {offseason.length > 0 && (
+            <>
+              <div className="pl-left-title pl-left-title-sub">Off season</div>
+              {offseason.map((key) => (
+                <a
+                  key={key}
+                  href={`/dogs?sport=${encodeURIComponent(key)}`}
+                  className={`pl-sport-link${sport === key ? ' is-active' : ''}`}
+                >
+                  <span>{NAMES[key] || key}</span>
+                  <span className="pl-sport-status">Off season</span>
                 </a>
               ))}
             </>

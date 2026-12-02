@@ -230,17 +230,6 @@ export default function App() {
 
   const wideLayout = route.page === 'models' || route.page === 'blog' || route.page === 'tools';
 
-  // #region agent log
-  useEffect(() => {
-    if (route.page !== 'dogs') return;
-    const body = document.querySelector('.pl-body');
-    const left = document.querySelector('.pl-left');
-    const center = document.querySelector('.pl-center');
-    const right = document.querySelector('.pl-right');
-    const stageTabs = document.querySelectorAll('.pl-stage .dg-tabs, .pl-center .dg-tabs');
-  }, [route.page, address]);
-  // #endregion
-
   return (
     <div className="pl-app">
       <Header />

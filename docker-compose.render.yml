@@ -30,7 +30,9 @@ services:
       GUNICORN_MAX_REQUESTS_JITTER: "${GUNICORN_MAX_REQUESTS_JITTER:-50}"
       # Match live: props publication on. Local smoke seeds /data/.cache/props from host.
       PL_PROP_PUBLICATION: "1"
-      PL_PROPS_START_DELAY: "0"
+      # Immediate publication loads every sport model on the only CPU and the
+      # homepage cards stay on "Loading…". Same default as render_start.sh.
+      PL_PROPS_START_DELAY: "1800"
       PL_PROP_SETTLEMENT: "1"
       PL_PROPS_PRELOAD: "0"
       PL_SHARE_IMAGES: "0"
@@ -43,6 +45,8 @@ services:
       - pl_render_data:/data
       # .dockerignore excludes *.db from the image — seed like first Render deploy.
       - ./sports_predictions_original.db:/opt/render/project/src/sports_predictions_original.db:ro
+      # Debug session 84f621: container logs land in the host log file.
+      - ./.cursor:/opt/render/project/src/.cursor
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:10000/healthz"]
       interval: 15s

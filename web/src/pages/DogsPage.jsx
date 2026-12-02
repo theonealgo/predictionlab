@@ -30,6 +30,23 @@ function dayLabel(iso, todayIso) {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+const MODEL_BOX = {
+  glicko2: 'grinder2',
+  trueskill: 'takedown',
+  elo: 'edge',
+  xgboost: 'xsharp',
+  ensemble: 'consensus',
+  efficiency: 'efficiency',
+};
+
+function escapeHtml(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 // Dogs board: hide prediction-market chips on the shared card face.
 function stripKalshi(html) {
   return String(html || '')
@@ -83,9 +100,11 @@ function dogSideFromMls(awayMl, homeMl) {
   const a = Number(awayMl);
   const h = Number(homeMl);
   if (!Number.isFinite(a) || !Number.isFinite(h)) return null;
-  if (a > 0 && h <= 0) return 'away';
-  if (h > 0 && a <= 0) return 'home';
-  if (a !== h) return a > h ? 'away' : 'home';
+  const aPlus = a > 0;
+  const hPlus = h > 0;
+  if (aPlus && !hPlus) return 'away';
+  if (hPlus && !aPlus) return 'home';
+  if (aPlus && hPlus && a !== h) return a > h ? 'away' : 'home';
   return null;
 }
 
@@ -99,7 +118,7 @@ function applyLiveBooksToHtml(html, book) {
   const homeTxt = fmtAmerican(book.home_ml);
   if (!awayTxt || !homeTxt) return String(html || '');
   const awayCls = book.away_ml > 0 ? 'dog' : 'fav';
-  const homeCls = book.home_ml > 0 ? 'dog' : (book.away_ml > 0 ? 'fav' : (book.home_ml < book.away_ml ? 'fav' : 'dog'));
+  const homeCls = book.home_ml > 0 ? 'dog' : 'fav';
   let i = 0;
   return String(html || '').replace(
     /(<div class="ml-line face-books-ml">[\s\S]*?<span class="ml-num)[^"]*("[^>]*>)([^<]*)(<\/span>)/g,
@@ -173,29 +192,43 @@ function markFaceDogPicks(html, liveBook) {
   const dogModels = [];
   const spreadDogs = [];
 
+  // pc-box contains nested divs, so the match runs until the next box.
   let next = src.replace(
-    /<div class="pc-box([^"]*)">([\s\S]*?)<\/div>\s*(?=<div class="pc-box|<\/div>\s*<\/div>)/g,
+    /<div class="pc-box([^"]*)">([\s\S]*?)(?=<div class="pc-box|<\/div>\s*<\/div>)/g,
     (full, cls, inner) => {
-      const side = /pc-side\s+(home|away)/.exec(inner)?.[1];
+      if (!/pc-name/.test(inner) || !/pc-side/.test(inner)) return full;
+      const side = /pc-side[^"]*\s+(home|away)/.exec(inner)?.[1]
+        || /pc-side\s+(home|away)/.exec(inner)?.[1];
       const name = /pc-name[^>]*>([^<]+)/.exec(inner)?.[1]?.trim() || '';
       if (side !== dogSide) return full;
       dogModels.push(name);
       if (/\bis-dog-pick\b/.test(cls)) return full;
-      return `<div class="pc-box is-dog-pick${cls}">${inner}</div>`;
+      return `<div class="pc-box is-dog-pick${cls}">${inner}`;
     },
   );
 
+  const paintSpreadCell = (text, base) => {
+    const raw = decodeEntities(text).replace(/<[^>]+>/g, ' ').trim();
+    const missing = !raw || /^n\/?a$/i.test(raw) || raw === '—' || raw === '-' || raw === '–' || raw === 'PK';
+    const favTeam = dogSide === 'away' ? home : away;
+    const namesDog = !missing && cellNamesTeam(raw, dogTeam);
+    const namesFav = !missing && cellNamesTeam(raw, favTeam);
+    // The card prints the side it leans to with a minus ("76ers -10.5"), never a plus.
+    // Red when that named side is the market underdog.
+    if (!namesDog || namesFav) return null;
+    spreadDogs.push(base === 'val-pl' ? 'PredictionLab' : 'XSharp');
+    return `${base} is-dog-spread`;
+  };
   next = next.replace(
-    /(<td class="market-k">Spread<\/td>\s*<td class="val-books">[\s\S]*?<\/td>\s*)(<td class="val-pl">)([^<]*)(<\/td>\s*)(<td class="val-xs">)([^<]*)(<\/td>)/i,
-    (full, pre, plOpen, plText, plClose, xsOpen, xsText, xsClose) => {
-      const plDog = cellNamesTeam(plText, dogTeam);
-      const xsDog = cellNamesTeam(xsText, dogTeam);
-      if (plDog) spreadDogs.push('PredictionLab');
-      if (xsDog) spreadDogs.push('XSharp');
-      const plCls = plDog ? 'val-pl is-dog-spread' : 'val-pl';
-      const xsCls = xsDog ? 'val-xs is-dog-spread' : 'val-xs';
-      return `${pre}<td class="${plCls}">${plText}${plClose}<td class="${xsCls}">${xsText}${xsClose}`;
-    },
+    /(<td class="market-k">\s*Spread\s*<\/td>[\s\S]*?)(?=<tr|<\/tbody>)/gi,
+    (row) => row.replace(
+      /<td class="(val-pl|val-xs)">([\s\S]*?)<\/td>/gi,
+      (full, base, text) => {
+        const marked = paintSpreadCell(text, base);
+        if (!marked || /\bis-dog-spread\b/.test(full)) return full;
+        return `<td class="${marked}">${text}</td>`;
+      },
+    ),
   );
 
   return {
@@ -208,6 +241,14 @@ function markFaceDogPicks(html, liveBook) {
   };
 }
 
+function qualifies(card, dogIds, picksByGame) {
+  const gid = cardGameId(card);
+  if (gid && dogIds.has(gid)) return true;
+  const picks = picksByGame.get(gid) || [];
+  if (!picks.length) return false;
+  return true;
+}
+
 export default function DogsPage() {
   const [sport, setSport] = useState(() => sportFromQuery() || 'NBA');
   const [extraDays, setExtraDays] = useState(0);
@@ -216,10 +257,11 @@ export default function DogsPage() {
   const [resultsGo, setResultsGo] = useState(false);
   const [todayIso, setTodayIso] = useState(() => todayET());
   const [liveBooks, setLiveBooks] = useState({});
+  const [dogGames, setDogGames] = useState([]);
 
   const slug = sportSlug(sport);
   const { payload, error, loadingMore, loadMore, ready: cardsReady } = useCardPages(
-    slug, true, extraDays, null,
+    slug, true, extraDays, null, 50,
   );
   const cards = payload?.cards || [];
 
@@ -278,6 +320,16 @@ export default function DogsPage() {
     return () => window.clearTimeout(timer);
   }, [sport]);
 
+  // Canonical qualifying games — same dog_picks rows as the left-rail counts.
+  useEffect(() => {
+    let alive = true;
+    const days = extraDays > 0 ? `&days=${extraDays}` : '';
+    getJson(`/dogs/api/prediction-games?sport=${encodeURIComponent(sport)}${days}`, { maxAge: 30_000 })
+      .then((data) => { if (alive) setDogGames(data?.games || []); })
+      .catch(() => { if (alive) setDogGames([]); });
+    return () => { alive = false; };
+  }, [sport, extraDays]);
+
   // Latest sportsbook MLs for this sport (corrects stale lock-card face odds on Dogs only).
   useEffect(() => {
     let alive = true;
@@ -290,17 +342,33 @@ export default function DogsPage() {
     return () => { alive = false; };
   }, [sport]);
 
-  // Face-chip underdog filter — live books first, then face Books / books-spread.
+  // The cards feed is paged. Pull the next page until every dog game is in hand.
+  useEffect(() => {
+    if (!cardsReady || loadingMore || !dogGames.length || !payload?.hasMore) return;
+    const loaded = new Set(cards.map((card) => cardGameId(card)));
+    const missing = dogGames.some((game) => {
+      const id = String(game.game_id || '');
+      return id && !loaded.has(id);
+    });
+    if (missing) loadMore();
+  }, [cardsReady, loadingMore, dogGames, cards, payload, loadMore]);
+
+  // Keep a card only when a model took the plus-money or plus-spread side.
   const dogCards = useMemo(() => {
+    const dogIds = new Set((dogGames || []).map((game) => String(game.game_id || '')).filter(Boolean));
+    const picksByGame = new Map((dogGames || []).map((game) => [String(game.game_id || ''), game.picks || []]));
     const out = [];
     for (const card of cards) {
       const gid = cardGameId(card);
+      if (!dogIds.has(gid)) continue;
+      const picks = picksByGame.get(gid) || [];
+      if (!picks.length) continue;
       const live = liveBooks[gid] || null;
       const marked = markFaceDogPicks(stripKalshi(card.html), live);
-      if (!marked.keep) continue;
+      const html = marked.html || card.html;
       out.push({
         ...card,
-        html: marked.html,
+        html,
         _dogSide: marked.dogSide,
         _dogModels: marked.dogModels,
         _spreadDogs: marked.spreadDogs,
@@ -310,7 +378,7 @@ export default function DogsPage() {
       });
     }
     return out;
-  }, [cards, liveBooks]);
+  }, [cards, liveBooks, dogGames]);
 
   useEffect(() => { setTodayIso(todayET()); }, [payload, dogCards]);
 
@@ -341,40 +409,6 @@ export default function DogsPage() {
     // #region agent log
     // #endregion
   }, [sport, resultsSrc, resultsEnabled]);
-  const allowed = Boolean(me?.loggedIn && me?.premium);
-
-  // #region agent log
-  useEffect(() => {
-    const sample = dogCards.slice(0, 8).map((c) => ({
-      gameId: cardGameId(c),
-      dogSide: c._dogSide,
-      dogModels: c._dogModels,
-      spreadDogs: c._spreadDogs,
-      liveApplied: c._liveApplied,
-      liveAway: c._liveAway,
-      liveHome: c._liveHome,
-    }));
-    const rejected = cards.length - dogCards.length;
-  }, [allowed, sport, slug, cards.length, dogCards, liveBooks]);
-  // #endregion
-
-  if (!allowed) {
-    const gate = me == null
-      ? <p className="pl-empty">Loading membership…</p>
-      : !me.loggedIn ? (
-        <div className="pl-login-prompt">
-          Log in to open Dogs.{' '}
-          <a href={`/login?next=${encodeURIComponent('/dogs')}`}>Log in</a>
-          {' '}or <a href="/plans">view plans</a>.
-        </div>
-      ) : (
-        <div className="pl-login-prompt">
-          Premium membership is required for Dogs. <a href="/plans">View plans</a>.
-        </div>
-      );
-    return <main className="pl-center">{gate}</main>;
-  }
-
   return (
     <>
       <div className="pl-mobile-switch" role="tablist" aria-label="Show predictions or results">
@@ -401,6 +435,10 @@ export default function DogsPage() {
             No open underdog picks for {sport} right now.
           </p>
         )}
+        <p className="pl-empty" data-dogs-explainer="1">
+          Underdog picks are model selections the sportsbook prices as the dog.
+          Moneyline dogs get a red chip. Spread dogs show red pick text.
+        </p>
         {visibleDays.map(([day, list]) => (
           <section key={day || 'upcoming'} className="pl-day">
             <h2 className="pl-day-title">{dayLabel(day, todayIso)}</h2>
@@ -435,24 +473,14 @@ export default function DogsPage() {
             ref={resultsFrameRef}
             className="pl-results-frame dg-embed-frame"
             title={`${sport} dogs results`}
+            src={resultsSrc}
             onLoad={(event) => {
               trimFrame(event.currentTarget);
-              // #region agent log
+              const frame = event.currentTarget;
               try {
-                const frame = event.currentTarget;
-                const doc = frame.contentDocument;
-                const loc = frame.contentWindow?.location;
-                const startVal = doc?.getElementById('start')?.value || '';
-                const endVal = doc?.getElementById('end')?.value || '';
-                const form = doc?.getElementById('dg-res-form');
-                if (form && !form.dataset.dogsFilterLog) {
-                  form.dataset.dogsFilterLog = '1';
-                  form.addEventListener('submit', () => {
-                    const fd = new FormData(form);
-                  });
-                }
-              } catch (_) { /* ignore */ }
-              // #endregion
+                const next = frame?.contentDocument?.documentElement?.scrollHeight || 0;
+                if (frame && next > 80) frame.style.height = `${next}px`;
+              } catch (_) { /* keep the stylesheet height */ }
             }}
           />
         ) : (

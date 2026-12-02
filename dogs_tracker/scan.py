@@ -30,7 +30,10 @@ MODELS = (
 
 TEAM_SPORTS = (
     "NFL", "NBA", "MLB", "NHL", "NCAAF", "NCAAB", "NCAAW", "WNBA", "CFL",
+    "SOCCER",
 )
+# Bump when the plus-side rule changes so the next Dogs load rebuilds pending rows.
+FILTER_VERSION = "2"
 
 # Predictions board is today only (owner 2026-11-29). Never insert future
 # pending rows — that filled /data/dogs.db and helped crash the disk.
@@ -239,6 +242,12 @@ def _ml_dog_rows(sport, game_id, game_date, home, away, row, card, book, selecte
     out = []
     for mid, name, _ck, _col in MODELS:
         hp = _home_prob(mid, row, card)
+        if mid == "efficiency":
+            # Card signs Efficiency with the consensus side. A raw spread lean
+            # that the card flips must not become a lone underdog chip.
+            ens = _home_prob("ensemble", row, card)
+            if ens is not None and abs(ens - 0.5) > 1e-9:
+                hp = ens
         if hp is None or abs(hp - 0.5) < 1e-9:
             continue
         pick_home = hp > 0.5
@@ -267,31 +276,60 @@ def _ml_dog_rows(sport, game_id, game_date, home, away, row, card, book, selecte
 
 
 def _spread_dog_rows(sport, game_id, game_date, home, away, row, card, book, selected_at) -> list[dict]:
-    """Underdog spread covers from models that publish a projected home margin."""
+    """Underdog spread covers. Stored spreads are home-centric: negative = home favored."""
     spread = book.get("spread")
     if spread is None:
         return []
     projections = []
     pl = _num(row["lock_pl_spread"] if "lock_pl_spread" in row.keys() else None) or _num(card.get("our_spread"))
     xs = _num(row["lock_xs_spread"] if "lock_xs_spread" in row.keys() else None) or _num(card.get("xgb_spread"))
+    # XSharp must be its own number. A copied PL line made both models 7-1.
+    if xs is not None and pl is not None and abs(xs - pl) < 1e-9:
+        xs = None
     # Spread / total use PL (Efficiency) and XSharp only — not a fake Consensus clone.
     if pl is not None:
         projections.append(("efficiency", "Efficiency", pl))
     if xs is not None:
         projections.append(("xgboost", "XSharp", xs))
+    # No moneyline plus (both sides minus, such as -115/-105) means no underdog.
+    home_ml, away_ml = book.get("home_ml"), book.get("away_ml")
+    if home_ml is not None and away_ml is not None and home_ml <= 0 and away_ml <= 0:
+        return []
+    if spread > 0:
+        dog_home = True
+    elif spread < 0:
+        dog_home = False
+    else:
+        return []
     out = []
     seen = set()
     for mid, name, proj in projections:
         if mid in seen:
             continue
         seen.add(mid)
-        gap = proj + spread
-        if abs(gap) < 1e-9:
+        # Who the model is on. XSharp follows its win probability. A negative
+        # Prediction Lab spread is a home lean. Cover math is not a dog pick:
+        # a model on the favorite must not be stored as the plus side.
+        fav_home = None
+        if mid == "xgboost":
+            hp = _home_prob("xgboost", row, card)
+            if hp is not None and abs(hp - 0.5) > 1e-9:
+                fav_home = hp > 0.5
+        elif mid == "efficiency":
+            # The card signs Prediction Lab with the consensus side when they disagree.
+            hp = _home_prob("ensemble", row, card)
+            if hp is not None and abs(hp - 0.5) > 1e-9:
+                fav_home = hp > 0.5
+        if fav_home is None:
+            if abs(proj) < 1e-9:
+                continue
+            fav_home = proj < 0
+        if fav_home != dog_home:
             continue
-        pick_home = gap > 0
+        pick_home = fav_home
         line = spread if pick_home else -spread
-        if line < 0:
-            continue  # favorite spread — not a dog
+        if line <= 0:
+            continue  # plus points only — a minus number or PK is not an underdog
         price = book.get("spread_price_home" if pick_home else "spread_price_away")
         # Standard juice when the book posted a spread but no side price.
         if price is None:
@@ -362,6 +400,33 @@ def _grade(market: str, side: str, line, home_score: int, away_score: int) -> st
         return "win" if diff > 0 else "loss"
 
 
+def _meta(conn) -> None:
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS dog_meta (key TEXT PRIMARY KEY, value TEXT)"
+    )
+
+
+def filter_version_ok() -> bool:
+    try:
+        with store.session() as conn:
+            _meta(conn)
+            row = conn.execute(
+                "SELECT value FROM dog_meta WHERE key = 'filter_version'"
+            ).fetchone()
+            return row is not None and str(row[0]) == FILTER_VERSION
+    except Exception:
+        return False
+
+
+def _mark_filter_version(conn) -> None:
+    _meta(conn)
+    conn.execute(
+        """INSERT INTO dog_meta (key, value) VALUES ('filter_version', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value""",
+        (FILTER_VERSION,),
+    )
+
+
 def sync(since: str | None = None, until: str | None = None) -> dict:
     """Insert new dog/total selections and settle pending rows. Idempotent.
 
@@ -378,7 +443,8 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
     if since > until:
         since = until
     main = _main_db()
-    inserted = settled = pruned = 0
+    inserted = settled = pruned = removed = 0
+    kept_keys: set[tuple] = set()
     with closing(_ro(main)) as src, store.session() as dst:
         books = _load_books(src, since, until)
         marks = ",".join("?" for _ in TEAM_SPORTS)
@@ -404,8 +470,8 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
                   ON g.game_id IS NULL
                  AND g2.sport = p.sport
                  AND date(g2.game_date) = date(p.game_date)
-                 AND g2.home_team_id = p.home_team_id
-                 AND g2.away_team_id = p.away_team_id
+                 AND lower(g2.home_team_id) = lower(p.home_team_id)
+                 AND lower(g2.away_team_id) = lower(p.away_team_id)
                 WHERE p.sport IN ({marks})
                   AND date(p.game_date) >= ? AND date(p.game_date) <= ?
                   AND COALESCE(p.locked, 0) = 1
@@ -444,6 +510,10 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
                 # Hard stop: never store open picks past today.
                 if str(p.get("game_date") or "")[:10] > today.isoformat():
                     continue
+                if p.get("market") in ("moneyline", "spread"):
+                    kept_keys.add((
+                        p["sport"], p["game_id"], p["model_id"], p["market"], p["pick_side"],
+                    ))
                 cur = dst.execute(
                     """INSERT OR IGNORE INTO dog_picks
                        (sport, game_id, game_date, home_team, away_team, model_id, model_name,
@@ -488,12 +558,34 @@ def sync(since: str | None = None, until: str | None = None) -> dict:
                      -110 if pr["market"] == "spread" else odds, pr["id"]),
                 )
                 settled += 1
+        # Pending rows from the old sign rule stay forever under INSERT OR IGNORE.
+        # Drop moneyline/spread pendings in this window that are no longer plus-side dogs.
+        sport_marks = ",".join("?" for _ in TEAM_SPORTS)
+        stale = dst.execute(
+            f"""SELECT id, sport, game_id, model_id, market, pick_side
+                FROM dog_picks
+                WHERE result = 'pending' AND game_date >= ? AND game_date <= ?
+                  AND market IN ('moneyline', 'spread')
+                  AND sport IN ({sport_marks})""",
+            (since, until, *TEAM_SPORTS),
+        ).fetchall()
+        for stale_row in stale:
+            key = (
+                stale_row["sport"], stale_row["game_id"], stale_row["model_id"],
+                stale_row["market"], stale_row["pick_side"],
+            )
+            if key in kept_keys:
+                continue
+            dst.execute("DELETE FROM dog_picks WHERE id = ?", (stale_row["id"],))
+            removed += 1
         # Drop any future pending rows left from the old 7-day board.
         pruned = prune_future_pending(dst)
+        _mark_filter_version(dst)
     return {
         "inserted": inserted,
         "settled": settled,
         "pruned_future": pruned,
+        "removed_stale": removed,
         "since": since,
         "until": until,
     }

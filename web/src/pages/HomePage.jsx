@@ -67,22 +67,30 @@ export default function HomePage() {
           }
         };
         const loadOne = async (item) => {
-          if (item.key === 'GOLF') {
-            apply(item, { cards: [], total: 0 });
-            return;
-          }
           try {
-            const payload = await getJson(
-              `/api/web/sports/${item.slug}/cards?limit=1&cached=1`,
-              { maxAge: 0 },
-            );
+            // Golf has no picks-card feed. The field payload is what the preview reader expects.
+            const payload = item.key === 'GOLF'
+              ? await getJson('/api/web/golf', { maxAge: 0 })
+              : await getJson(
+                `/api/web/sports/${item.slug}/cards?limit=1&cached=1`,
+                { maxAge: 0 },
+              );
             if (cancelled) return;
             apply(item, payload || { cards: [], total: 0 });
           } catch (error) {
             fail(item);
           }
         };
-        shown.forEach((item) => { loadOne(item); });
+        // Two at a time. Firing every sport at once filled the only worker and
+        // left the rest of the cards on "Loading…" (soccer ~18s behind the queue).
+        const queue = shown.slice();
+        const run = async () => {
+          while (!cancelled && queue.length) {
+            const item = queue.shift();
+            if (item) await loadOne(item);
+          }
+        };
+        Promise.all([run(), run()]);
       })
       .catch(() => {
         if (!cancelled) setSportsError(true);
