@@ -523,6 +523,15 @@ def _served_fits_view(key: str, html: str) -> bool:
     return True
 
 
+def _return_with_college_h2h(key: str, html: str) -> str:
+    """Serve the saved college cards page with last-3 H2H filled in."""
+    try:
+        from h2h_last3 import fill_served_college_h2h
+        return fill_served_college_h2h(key, html)
+    except Exception:
+        return html
+
+
 def lookup_served_results(key: str) -> str:
     """Finished results HTML. Memory first, then the last repaired page on disk."""
     if results_refresh_forced():
@@ -531,8 +540,8 @@ def lookup_served_results(key: str) -> str:
     hit = _SERVED.get(key)
     if hit and now - hit[0] < _SERVED_TTL and _REPAIRED_MARK in hit[1] and _served_fits_view(key, hit[1]):
         if _served_results_are_stale(key, hit[1]):
-            return ""
-        return hit[1]
+            _schedule_served_refresh(key)
+        return _return_with_college_h2h(key, hit[1])
     try:
         path = _served_path(key)
         if path.is_file() and now - path.stat().st_mtime < _SERVED_DISK_MAX:
@@ -540,7 +549,14 @@ def lookup_served_results(key: str) -> str:
             age = now - path.stat().st_mtime
             if _REPAIRED_MARK in text and len(text) > 500 and _served_fits_view(key, text):
                 if _served_results_are_stale(key, text):
-                    return ""
+                    _schedule_served_refresh(key)
+                original = text
+                text = _return_with_college_h2h(key, text)
+                if text != original:
+                    try:
+                        path.write_text(text, encoding="utf-8")
+                    except Exception:
+                        pass
                 _SERVED[key] = (now, text)
                 if age >= _SERVED_REFRESH_AFTER:
                     _schedule_served_refresh(key)
@@ -553,6 +569,12 @@ def lookup_served_results(key: str) -> str:
 def store_served_results(key: str, html: str) -> None:
     if not key or not html or _REPAIRED_MARK not in html or len(html) < 500:
         return
+    if (key or "").split("|")[0].upper() in ("NCAAB", "NCAAW") and "H2H Last 10" in html:
+        try:
+            from h2h_last3 import apply_h2h_last3
+            html = apply_h2h_last3(html)
+        except Exception:
+            pass
     if not _served_fits_view(key, html):
         return
     _SERVED[key] = (time.time(), html)
@@ -2188,6 +2210,17 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
         pass
     path_l = (path or "").lower()
     sport_u = (sport or "").strip().upper()
+    view_l = (view or "").strip().lower()
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and "results" in path_l
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and html
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+        and "Book ROI for these games" in html
+    ):
+        return html
     if "results" in path_l and _REPAIRED_MARK in (html or ""):
         html = _ncaab_chart_graded_games(html, sport_u, view, path_l)
         html = _attach_three_way_charts(html, sport_u, view)

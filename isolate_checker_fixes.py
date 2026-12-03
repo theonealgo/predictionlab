@@ -587,6 +587,26 @@ def _serve_results_html(key: str, html: str) -> str:
     return _fill_stored_model_values(html)
 
 
+def _saved_missing_book_roi(key: str, html: str) -> bool:
+    """Cards page saved before the book-ROI line. Chart pages stay as saved."""
+    parts = (key or "").split("|")
+    sport = (parts[0] if parts else "").upper()
+    view = (parts[1] if len(parts) > 1 else "").strip().lower()
+    if view or sport not in ("NFL", "NCAAF", "NCAAB", "NCAAW", "NHL", "SOCCER", "NBA"):
+        return False
+    text = html or ""
+    return "Last Night" in text and "Book ROI for these games" not in text
+
+
+def _return_with_college_h2h(key: str, html: str) -> str:
+    """Serve the saved college cards page with last-3 H2H filled in."""
+    try:
+        from h2h_last3 import fill_served_college_h2h
+        return fill_served_college_h2h(key, html)
+    except Exception:
+        return html
+
+
 def lookup_served_results(key: str) -> str:
     """Finished results HTML. Memory first, then the last repaired page on disk."""
     if results_refresh_forced():
@@ -594,8 +614,10 @@ def lookup_served_results(key: str) -> str:
     now = time.time()
     hit = _SERVED.get(key)
     if hit and now - hit[0] < _SERVED_TTL and _served_results_usable(hit[1]):
+        if _saved_missing_book_roi(key, hit[1]):
+            _schedule_served_refresh(key)
         _mark_served_from_disk()
-        return _serve_results_html(key, hit[1])
+        return _serve_results_html(key, _return_with_college_h2h(key, hit[1]))
     if hit and not _served_results_usable(hit[1]):
         _SERVED.pop(key, None)
     try:
@@ -604,6 +626,15 @@ def lookup_served_results(key: str) -> str:
             text = path.read_text(encoding="utf-8")
             age = now - path.stat().st_mtime
             if _served_results_usable(text):
+                if _saved_missing_book_roi(key, text):
+                    _schedule_served_refresh(key)
+                original = text
+                text = _return_with_college_h2h(key, text)
+                if text != original:
+                    try:
+                        path.write_text(text, encoding="utf-8")
+                    except Exception:
+                        pass
                 _SERVED[key] = (now, text)
                 _mark_served_from_disk()
                 if age >= _SERVED_REFRESH_AFTER:
@@ -646,6 +677,13 @@ def _served_from_disk() -> bool:
 def store_served_results(key: str, html: str) -> None:
     if not key or not html or not _served_results_usable(html):
         return
+    sport = (key or "").split("|")[0].upper()
+    if sport in ("NCAAB", "NCAAW") and "H2H Last 10" in html:
+        try:
+            from h2h_last3 import apply_h2h_last3
+            html = apply_h2h_last3(html)
+        except Exception:
+            pass
     # Re-saving the copy that was just read resets its age, so it never refreshes.
     if _served_from_disk() and not results_refresh_forced():
         return
@@ -3240,19 +3278,48 @@ def align_consensus_last_night_from_cards(
         end = start + 8000
     block = html[start:end]
 
-    def _wl(grades: list[str] | None, with_pct: bool) -> str:
+    nba_roi = (sport or "").strip().upper() == "NBA"
+
+    def _book_roi(rows: list[dict] | None) -> str:
+        if not nba_roi or not rows:
+            return ""
+        bets = []
+        for g in rows:
+            if g.get("grade") not in ("WIN", "LOSS"):
+                continue
+            if str(g.get("date") or "")[:10] < "2026-11-23":
+                continue
+            side = g.get("side")
+            if side not in ("home", "away"):
+                continue
+            bets.append((
+                g.get("game_id"), side, g.get("grade") == "WIN",
+                g.get("date"), g.get("home"), g.get("away"),
+            ))
+        if not bets:
+            return ""
+        try:
+            import nba_book_roi
+            label, _n, _missed = nba_book_roi.label_for_bets(bets)
+            return label or ""
+        except Exception:
+            return ""
+
+    def _wl(grades: list[str] | None, with_pct: bool, roi: str = "") -> str:
         w = sum(1 for g in grades or [] if g == "WIN")
         l = sum(1 for g in grades or [] if g == "LOSS")
         p = sum(1 for g in grades or [] if g == "PUSH")
         total = w + l
+        extra = f"<div class='cons-roi'>{roi}</div>" if roi else ""
         if total == 0 or not with_pct:
-            return f"{w}-{l}" + (f"-{p}" if p else "")
+            return f"{w}-{l}" + (f"-{p}" if p else "") + extra
         pct = round(100 * w / total)
         color = "#067647" if pct >= 50 else "#b42318"
         return (
             f"{w}-{l}" + (f"-{p}" if p else "") + f" <span style='color:{color};font-weight:700'>({pct}%)</span>"
             f"<div class='cons-bar' aria-hidden='true'>"
             f"<i style='width:{pct}%;background:{color}'></i></div>"
+            f"{extra}"
         )
 
     def _is_dash(raw: str) -> bool:
@@ -3283,10 +3350,12 @@ def align_consensus_last_night_from_cards(
         elif same_wl and p30_n <= night_n:
             # Cards alone cannot widen Past 30 — leave for DB reinject.
             past30 = past30
+        night_rows = [g for g in ln_games if _norm_cons_label(g["label"]) == key]
+        week_rows = [g for g in p7_games if _norm_cons_label(g["label"]) == key]
         return (
             f'<td class="bucket">{label}</td>'
-            f"<td>{_wl(expected.get(key), True)}</td>"
-            f"<td>{_wl(expected_p7.get(key), True)}</td>"
+            f"<td>{_wl(expected.get(key), True, _book_roi(night_rows))}</td>"
+            f"<td>{_wl(expected_p7.get(key), True, _book_roi(week_rows))}</td>"
             f"<td>{past30}</td>"
         )
 
@@ -3305,10 +3374,12 @@ def align_consensus_last_night_from_cards(
         if key in have:
             continue
         have.add(key)
+        night_rows = [g for g in ln_games if _norm_cons_label(g["label"]) == key]
+        week_rows = [g for g in p7_games if _norm_cons_label(g["label"]) == key]
         extra.append(
             f'<tr><td class="bucket">{pretty.get(key, key)}</td>'
-            f"<td>{_wl(expected.get(key), False)}</td>"
-            f"<td>{_wl(expected_p7.get(key), True)}</td>"
+            f"<td>{_wl(expected.get(key), False, _book_roi(night_rows))}</td>"
+            f"<td>{_wl(expected_p7.get(key), True, _book_roi(week_rows))}</td>"
             f"<td>{_wl(expected_p30.get(key), True)}</td></tr>"
         )
     if extra:
@@ -4395,6 +4466,16 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
     path_l = (path or "").lower()
     sport_u = (sport or "").strip().upper()
     view_l = (view or "").strip().lower()
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and "results" in path_l
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and html
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+        and "Book ROI for these games" in html
+    ):
+        return html
     # Never stamp / re-save the NHL (or any sport) refreshing stub.
     if "results" in path_l and not _served_results_usable(html or "") and (
         "results are refreshing" in (html or "").lower()

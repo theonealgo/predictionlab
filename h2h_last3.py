@@ -11,11 +11,13 @@ from __future__ import annotations
 import html as _html
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
 _MEMO: dict = {}
 _MEMO_TTL = 600.0
+_CONN = threading.local()
 
 _GID_RE = re.compile(r'data-game-id="([A-Za-z]+_[^"]+)"')
 _SF_RE = re.compile(
@@ -78,36 +80,44 @@ def _last3(conn, sport: str, team: str, before: str) -> list[tuple[float, float]
     return out
 
 
+def _open_db():
+    """One connection for a page fill. A lone lookup opens and closes its own."""
+    held = getattr(_CONN, "conn", None)
+    if held is not None:
+        return held, False
+    return sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2), True
+
+
 def _numbers(gid: str):
     """(home, away, home avg, away avg, game totals) or None when either team has no finals."""
     hit = _MEMO.get(gid)
     if hit and time.time() - hit[0] < _MEMO_TTL:
         return hit[1]
     out = None
+    conn, own = _open_db()
     try:
-        conn = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2)
-        try:
-            row = conn.execute(
-                "SELECT sport, home_team_id, away_team_id, date(game_date) FROM games WHERE game_id = ?",
-                (gid,),
-            ).fetchone()
-            if row and row[1] and row[2] and row[3]:
-                sport, home, away, day = row
-                hg = _last3(conn, sport, home, day)
-                ag = _last3(conn, sport, away, day)
-                # Early season: use the finals a team has (up to 3).
-                if hg and ag:
-                    out = (
-                        home,
-                        away,
-                        sum(s for s, _ in hg) / len(hg),
-                        sum(s for s, _ in ag) / len(ag),
-                        [s + o for s, o in hg + ag],
-                    )
-        finally:
-            conn.close()
+        row = conn.execute(
+            "SELECT sport, home_team_id, away_team_id, date(game_date) FROM games WHERE game_id = ?",
+            (gid,),
+        ).fetchone()
+        if row and row[1] and row[2] and row[3]:
+            sport, home, away, day = row
+            hg = _last3(conn, sport, home, day)
+            ag = _last3(conn, sport, away, day)
+            # Early season: use the finals a team has (up to 3).
+            if hg and ag:
+                out = (
+                    home,
+                    away,
+                    sum(s for s, _ in hg) / len(hg),
+                    sum(s for s, _ in ag) / len(ag),
+                    [s + o for s, o in hg + ag],
+                )
     except sqlite3.Error:
         return None
+    finally:
+        if own:
+            conn.close()
     if len(_MEMO) > 20000:
         _MEMO.clear()
     _MEMO[gid] = (time.time(), out)
@@ -154,13 +164,45 @@ def h2h_text(gid: str, card: str) -> str | None:
     return text
 
 
+def fill_served_college_h2h(key: str, html: str) -> str:
+    """Last-3 H2H on a saved NCAAB / NCAAW cards page. Chart views stay as saved."""
+    parts = (key or "").split("|")
+    sport = (parts[0] if parts else "").upper()
+    view = (parts[1] if len(parts) > 1 else "").strip().lower()
+    if sport not in ("NCAAB", "NCAAW") or view:
+        return html
+    return apply_h2h_last3(html or "")
+
+
 def apply_h2h_last3(page: str) -> str:
     """Rewrite every H2H Last 10 value (card face, chart chip, data-h2h) on a page."""
     if not page or "H2H Last 10" not in page or "data-game-id" not in page:
         return page
+    # A page that already carries the last-3 line does not need another
+    # sqlite pass. Dashes and "First meeting" still get rewritten.
+    filled = len(re.findall(
+        r'H2H Last 10</span>\s*<span class="sf-val">[^<]*·', page, flags=re.I,
+    ))
+    empty = len(re.findall(
+        r'H2H Last 10</span>\s*<span class="sf-val">\s*(?:—|–|-|&mdash;|First meeting)\s*</span>',
+        page,
+        flags=re.I,
+    ))
+    if filled >= 20 and filled >= empty:
+        return page
     starts = [(m.start(), m.group(1)) for m in _GID_RE.finditer(page)]
     if not starts:
         return page
+    shared = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=5)
+    _CONN.conn = shared
+    try:
+        return _apply_h2h_last3_body(page, starts)
+    finally:
+        _CONN.conn = None
+        shared.close()
+
+
+def _apply_h2h_last3_body(page: str, starts) -> str:
     cards: dict[str, str] = {}
     for i, (pos, gid) in enumerate(starts):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(page)

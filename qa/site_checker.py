@@ -36,11 +36,8 @@ Environment variable overrides:
   PAGESPEED_PATHS      Comma paths (default /mlb-picks,/)
   PAGESPEED_STRATEGY   mobile | desktop | both (default mobile in site_checker)
 
-Paywall: content / ship / chrome / values auditors sign in as a paying
-checker account (qa/paid_viewer.py + qa/test_accounts.py). Free visitors
-only see moneyline win picks — auditing that view misses Consensus
-Historical chips, models, H2H, and lines. The paywall auditor still hits
-the public origin to compare free vs paid.
+The audit hits the URL it was given. It does not sign in and it does
+not stop when a paywall is present.
 """
 
 from __future__ import annotations
@@ -364,11 +361,13 @@ class RouteAuditor:
                 tasks.append({"path": path, "label": f"Sport page {path}",
                               "expected_status": [200, 301, 302], "kind": "sport"})
 
-        # Warm key routes sequentially so cold-cache pages don't false-timeout in parallel audit.
+        # One short pass so a cold page is not hit twice at once. A slow page
+        # is recorded and the audit moves on. It does not wait 45s in silence.
         for _warm_path in ('/all-sports-results', '/nba-picks', '/daily-report'):
+            print(f"    · {_warm_path}", flush=True)
             try:
                 _timed_get(self.s, self.r, self.base, _warm_path,
-                           timeout=max(REQUEST_TIMEOUT, 45))
+                           timeout=REQUEST_TIMEOUT)
             except Exception:
                 pass
 
@@ -619,6 +618,8 @@ class ContentAuditor:
             tennis_picks_slate_issues,
             kalshi_card_number_issues,
             kalshi_picks_coverage_issues,
+            college_results_h2h_issues,
+            book_roi_window_issues,
         )
         _skip_junk = {"mlb-picks", "tennis-picks", "ufc-picks"}
         for slug in SPORT_PICKS_SLUGS:
@@ -1069,6 +1070,25 @@ class ContentAuditor:
                         "Spread and Over/Under tiles name Prediction Lab or XSharp"
                     ),
                     url=path, auditor=self.NAME))
+                if sport_name in ("NCAAB", "NCAAW"):
+                    h2h_college = college_results_h2h_issues(html)
+                    self.r.add(CheckResult(
+                        label=f"{sport_name} results H2H Last 10",
+                        status=FAIL if h2h_college else PASS,
+                        message="; ".join(h2h_college) if h2h_college else (
+                            "H2H Last 10 is each team's last 3 games"
+                        ),
+                        url=path, auditor=self.NAME))
+                if sport_name in (
+                    "NBA", "NHL", "NFL", "NCAAF", "NCAAB", "NCAAW", "SOCCER", "MLB", "WNBA",
+                ):
+                    roi_miss = book_roi_window_issues(html)
+                    if roi_miss:
+                        self.r.add(CheckResult(
+                            label=f"{sport_name} book ROI",
+                            status=FAIL,
+                            message="; ".join(roi_miss),
+                            url=path, auditor=self.NAME))
             if not html or "Consensus Based Betting Records" not in html:
                 continue
             sport_name = slug.split("-")[0].upper()
@@ -1304,6 +1324,135 @@ class ContentAuditor:
                 message="Navbar search overlay does NOT call /api/search — "
                         "it only filters static links, so team searches return nothing",
                 url="/", auditor=self.NAME))
+
+        self._audit_owner_regressions()
+
+    def _audit_owner_regressions(self):
+        """Fails named by the owner: NHL 0-0 chips, props board, footer gap, blog size, performance ROI."""
+        from chart_shape import (
+            blog_size_css_issues,
+            footer_gap_css_issues,
+            nhl_consensus_chip_issues,
+            performance_roi_issues,
+            props_board_js_issues,
+        )
+        try:
+            resp = self.s.get(
+                urljoin(self.base, "/api/web/sports/nhl-picks/cards?limit=40"),
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=True,
+            )
+            cards = []
+            if resp.status_code == 200:
+                payload = resp.json()
+                cards = [
+                    (c or {}).get("html") or ""
+                    for c in (payload.get("cards") or [])
+                ]
+            chips = nhl_consensus_chip_issues(cards)
+            if chips:
+                self.r.add(CheckResult(
+                    label="NHL consensus record cards",
+                    status=FAIL,
+                    message="; ".join(chips),
+                    url="/api/web/sports/nhl-picks/cards",
+                    auditor=self.NAME))
+            elif cards and any("consensus-hist" in c for c in cards):
+                self.r.add(CheckResult(
+                    label="NHL consensus record cards",
+                    status=PASS,
+                    message="Consensus chips are not stuck on 0-0",
+                    url="/api/web/sports/nhl-picks/cards",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="NHL consensus record cards",
+                status=FAIL,
+                message=f"Could not read NHL cards: {exc}",
+                url="/api/web/sports/nhl-picks/cards",
+                auditor=self.NAME))
+
+        try:
+            shell = self.s.get(
+                urljoin(self.base, "/static/web/index.html"),
+                timeout=REQUEST_TIMEOUT,
+            )
+            srcs = re.findall(r'src="([^"]+index-[^"]+\.js[^"]*)"', shell.text or "")
+            css_hrefs = re.findall(r'href="([^"]+index-[^"]+\.css[^"]*)"', shell.text or "")
+            js = ""
+            for src in srcs[:1]:
+                js_resp = self.s.get(urljoin(self.base, src), timeout=REQUEST_TIMEOUT)
+                js = js_resp.text or ""
+            prop_issues = props_board_js_issues(js)
+            self.r.add(CheckResult(
+                label="Props results board",
+                status=FAIL if prop_issues else PASS,
+                message="; ".join(prop_issues) if prop_issues else (
+                    "Results by prop type is on the page, and Saved picks is not a model"
+                ),
+                url="/player-props",
+                auditor=self.NAME))
+            blog_issues: list[str] = []
+            for href in css_hrefs[:2]:
+                css_resp = self.s.get(urljoin(self.base, href), timeout=REQUEST_TIMEOUT)
+                blog_issues.extend(blog_size_css_issues(css_resp.text or ""))
+            if blog_issues:
+                self.r.add(CheckResult(
+                    label="Blog card size",
+                    status=FAIL,
+                    message="; ".join(blog_issues),
+                    url="/blog",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="Props results board",
+                status=FAIL,
+                message=f"Could not read the props page script: {exc}",
+                url="/player-props",
+                auditor=self.NAME))
+
+        try:
+            css_resp = self.s.get(
+                urljoin(self.base, "/static/css/research-theme.css"),
+                timeout=REQUEST_TIMEOUT,
+            )
+            gap = footer_gap_css_issues(css_resp.text or "")
+            if gap:
+                self.r.add(CheckResult(
+                    label="Footer white gap",
+                    status=FAIL,
+                    message="; ".join(gap),
+                    url="/methodology",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="Footer white gap",
+                status=FAIL,
+                message=f"Could not read research CSS: {exc}",
+                url="/static/css/research-theme.css",
+                auditor=self.NAME))
+
+        try:
+            perf = self.s.get(
+                urljoin(self.base, "/performance"),
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=True,
+            )
+            roi_issues = performance_roi_issues(perf.text or "")
+            if roi_issues:
+                self.r.add(CheckResult(
+                    label="Model Performance ROI",
+                    status=FAIL,
+                    message="; ".join(roi_issues),
+                    url="/performance",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="Model Performance ROI",
+                status=FAIL,
+                message=f"Performance page did not load: {exc}",
+                url="/performance",
+                auditor=self.NAME))
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -3736,8 +3885,7 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
     print(f"  FETCHING LIVE HTTP PAGES — not local HTML folders")
     print(f"  Target: {base}")
     print(f"  Mode: {mode}")
-    print(f"  Paywall: content auditors sign in as a paying account")
-    print(f"           (free visitors only see moneyline win picks)")
+    print(f"  Paywall: not used. The audit hits this URL directly.")
     if live:
         print("  This is predictionlab.io (production)")
     print(f"  Run ID: {run_id}")
@@ -3810,52 +3958,11 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
         return report
     print("  ✅ Server reachable")
 
-    # Free visitors only see moneyline win picks. Content / ship / chrome / values
-    # must audit the paying view or they miss Consensus Historical chips, models,
-    # H2H, and lines. Paywall auditor still hits the public base (free vs paid).
+    # Audit the URL that was passed in. Do not sign in, do not open a
+    # paid relay, and do not stop the run when a paywall is present.
     public_base = base
     paid_base = base
     paid_cm = None
-    need_paid = (not pagespeed_only) and (
-        args.full
-        or args.screenshots
-        or any(
-            a in auditors_to_run
-            for a in (
-                "routes", "content", "navigation", "cards", "models", "results",
-                "values", "gamecounts", "csv", "seo", "consistency", "chrome",
-                "ship", "soccer", "espn_slate", "ux_perf", "kalshi",
-            )
-        )
-    )
-    if need_paid:
-        print("  ▶ Signing in as paid checker account (full picks past the paywall)…")
-        try:
-            from paid_viewer import paid_view
-
-            paid_cm = paid_view(public_base)
-            paid_base = paid_cm.__enter__()
-            report.add(CheckResult(
-                label="paid paywall unlock",
-                status=PASS,
-                message="Audit session signed in as a paying account",
-                auditor="preflight",
-                url=public_base,
-            ))
-            print("  ✅ Paid unlock active — content auditors see models / lines / chips")
-        except Exception as exc:
-            report.add(CheckResult(
-                label="paid paywall unlock",
-                status=FAIL,
-                message=f"Could not sign in as paid checker account: {exc}",
-                detail=traceback.format_exc()[-400:],
-                auditor="preflight",
-                url=public_base,
-            ))
-            print(f"  ❌ Paid unlock failed: {exc}")
-            print("  ⚠ Content auditors will see the free moneyline-only view")
-            paid_cm = None
-            paid_base = public_base
 
     try:
         def run_auditor(name: str, fn):

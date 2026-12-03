@@ -3031,6 +3031,22 @@ def apply_team_results_template(html: str, sport: str, view: str = "") -> str:
     if sport_u not in RESULTS_SLUGS or not html or "<" not in html:
         return html
     view_l = (view or "").strip().lower()
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+        and "H2H Last 10" in html
+    ):
+        # The saved cards page is already built. Fill last-3 H2H here so a
+        # dash or "First meeting" is not left in place, and skip the chart
+        # walk that made these pages time out.
+        try:
+            from h2h_last3 import apply_h2h_last3
+            html = apply_h2h_last3(html)
+        except Exception:
+            pass
+        return html
     html = _inject_toggle(html, sport_u, view_l)
     six_wrong_panel = sport_u in ("NFL", "NCAAF", "CFL") and _six_model_chart_broken(html)
     cfl_needs_inject = False

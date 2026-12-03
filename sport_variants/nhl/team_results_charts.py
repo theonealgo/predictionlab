@@ -5120,6 +5120,11 @@ def _card_dissent_for_models(
     sides: dict[str, str] = {}
     for name in models:
         side = _pc_model_ml_side(card, name, home=home, away=away)
+        # NHL cards label this box "Market Consensus". The season table
+        # keys it as Sharp Consensus. Missing it counted 5 of 6 and looked
+        # up a pattern that does not exist, so the chip was baked 0-0.
+        if side is None and name == "Sharp Consensus":
+            side = _pc_model_ml_side(card, "Market Consensus", home=home, away=away)
         if side in ("HOME", "AWAY"):
             sides[name] = side
     panel = len(models)
@@ -5138,13 +5143,16 @@ def _card_dissent_for_models(
             (sides[n] for n in models if n in sides), majority_side
         )
         dissent = tuple(
-            name for name in models if sides.get(name) not in (None, first_side)
+            name for name in models if name not in sides or sides.get(name) != first_side
         )
         return agree_n, dissent
     if agree_n < min_maj:
+        if len(set(sides.values())) == 1:
+            dissent = tuple(name for name in models if name not in sides)
+            return agree_n, dissent
         return None
     dissent = tuple(
-        name for name in models if sides.get(name) not in (None, majority_side)
+        name for name in models if name not in sides or sides.get(name) != majority_side
     )
     return agree_n, dissent
 
@@ -5547,6 +5555,27 @@ def _inject_consensus_hist_chips(
                 hit = lookup.get((folded, dissent))
             if hit is None and folded >= panel and not dissent:
                 hit = lookup.get((panel, ()))
+            # Market Consensus often opposes the other five. Graded history
+            # keys that box as Sharp Consensus, which rode with the majority,
+            # so (5, Sharp Consensus) is not a season row and was baked 0-0.
+            if sport_u == "NHL" and (
+                hit is None or (hit[0] == 0 and hit[1] == 0)
+            ) and "Sharp Consensus" in dissent:
+                remapped = tuple(d for d in dissent if d != "Sharp Consensus")
+                new_folded = min(panel, folded + 1)
+                alt_key = (
+                    (new_folded, ())
+                    if new_folded * 2 == panel or not remapped
+                    else (new_folded, remapped)
+                )
+                alt = lookup.get(alt_key)
+                if alt is None and remapped:
+                    alt = lookup.get((new_folded, remapped))
+                if alt is None and new_folded >= panel and not remapped:
+                    alt = lookup.get((panel, ()))
+                if alt is not None and not (alt[0] == 0 and alt[1] == 0):
+                    hit = alt
+                    folded, dissent = new_folded, remapped
             if hit is None:
                 w, l, pct, pushes = 0, 0, None, 0
             elif len(hit) >= 4:

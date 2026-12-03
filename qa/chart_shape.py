@@ -1118,8 +1118,14 @@ def _six_model_games_from_cards(html: str, sport: str = "") -> list[dict]:
         parts = re.split(r'(<div class="game-card\b[^"]*"[^>]*>)', content, flags=re.I)
         idx = 1
         while idx < len(parts):
+            open_tag = parts[idx]
             body = parts[idx + 1] if idx + 1 < len(parts) else ""
             idx += 2
+            gid_m = re.search(r'data-game-id="([^"]+)"', open_tag or "")
+            game_id = gid_m.group(1) if gid_m else ""
+            team_names = re.findall(r'class="team-name">([^<]+)</div>', body[:8000])
+            away_name = team_names[0].strip() if team_names else ""
+            home_name = team_names[1].strip() if len(team_names) > 1 else ""
             boxes = re.findall(
                 r'class="pc-name">([^<]+)</div>\s*'
                 r'<div class="pc-val"[^>]*>([^<]+)</div>\s*'
@@ -1181,7 +1187,22 @@ def _six_model_games_from_cards(html: str, sport: str = "") -> list[dict]:
                 grade = "LOSS"
             else:
                 continue
-            games.append({"date": dk, "label": label, "grade": grade})
+            side_u = str(maj_side or "").strip().upper()
+            if side_u == "HOME" or maj_side == home_name:
+                bet_side = "home"
+            elif side_u == "AWAY" or maj_side == away_name:
+                bet_side = "away"
+            else:
+                bet_side = ""
+            games.append({
+                "date": dk,
+                "label": label,
+                "grade": grade,
+                "game_id": game_id,
+                "side": bet_side,
+                "home": home_name,
+                "away": away_name,
+            })
     return games
 
 
@@ -2868,6 +2889,155 @@ def tennis_picks_slate_issues(html: str) -> list[str]:
     if n_cards < 1 and "data-pick-card" not in html and not empty:
         issues.append("Tennis picks has no pick cards")
     return issues
+
+
+def college_results_h2h_issues(html: str) -> list[str]:
+    """FAIL when college results call every game a first meeting or leave H2H blank.
+
+    H2H Last 10 is each team's last 3 finals, not whether the two teams have met.
+    """
+    html = html or ""
+    vals = re.findall(
+        r'H2H Last 10</span>\s*<span class="sf-val">([^<]*)',
+        html,
+        flags=re.I,
+    )
+    if len(vals) < 8:
+        vals = re.findall(
+            r'H2H Last 10</div>\s*<div class="line-chip-val">([^<]*)',
+            html,
+            flags=re.I,
+        )
+    if len(vals) < 8:
+        return []
+    first = dash = real = 0
+    for raw in vals:
+        v = re.sub(r"\s+", " ", raw or "").strip()
+        if re.search(r"first meeting", v, flags=re.I):
+            first += 1
+        elif v in ("—", "–", "-", "", "&mdash;", "&ndash;"):
+            dash += 1
+        elif "·" in v or re.search(r"\d", v):
+            real += 1
+        else:
+            dash += 1
+    n = len(vals)
+    if first >= max(8, int(n * 0.8)):
+        return [
+            f"H2H Last 10 says First meeting on {first}/{n} cards. "
+            "That line is each team's last 3 games, not whether these two teams have played."
+        ]
+    if dash == n:
+        return [
+            f"H2H Last 10 is blank on all {n} cards. "
+            "It should be each team's last 3 games."
+        ]
+    if real < max(8, int(n * 0.5)):
+        return [
+            f"H2H Last 10 has a last-3 line on only {real}/{n} cards "
+            f"({first} First meeting, {dash} blank)."
+        ]
+    return []
+
+
+def book_roi_window_issues(html: str) -> list[str]:
+    """FAIL when Last Night / Last 7 graded a spread or total and hid book ROI.
+
+    Season stays win-loss. Last Night and Last 7 show book ROI.
+    """
+    html = html or ""
+    if "Last Night" not in html or "Book ROI for these games" in html:
+        return []
+    if not re.search(
+        r"(?:Spread|Over/Under|O/U)[\s\S]{0,180}?\d+\s*[-–]\s*\d+",
+        html,
+        flags=re.I,
+    ):
+        return []
+    return [
+        "Last Night / Last 7 has a spread or total record and no Book ROI line."
+    ]
+
+
+def nhl_consensus_chip_issues(cards_html: list[str]) -> list[str]:
+    """FAIL when NHL consensus chips are 0-0 while a real season record exists.
+
+    ``5/6 (0-0)`` with no "all but" name is a missed lookup (the card's
+    Market Consensus box was not counted). ``5/6 all but Edge (0-0)`` next
+    to other real records can be a pattern that has not graded yet.
+    """
+    zeros = real = broken = named_zero = 0
+    for html in cards_html or []:
+        vals = re.findall(
+            r"consensus-hist[\s\S]{0,400}?line-chip-val[^>]*>([^<]*)",
+            html or "",
+            flags=re.I,
+        )
+        for v in vals:
+            text = (v or "").strip()
+            if re.search(r"\(0-0(?:-\d+)?\)\s*$", text):
+                zeros += 1
+                if re.search(r"all but|split", text, flags=re.I):
+                    named_zero += 1
+                else:
+                    broken += 1
+            elif re.search(r"\(\d+-\d+", text):
+                real += 1
+    if zeros >= 1 and (real >= 1 or zeros >= 3):
+        tail = f" while {real} card(s) have a real record" if real else ""
+        why = (
+            f" {broken} of those have no pattern name, so the season lookup missed"
+            f" (Market Consensus was not matched)."
+            if broken
+            else f" {named_zero} name a real pattern with no graded games yet."
+        )
+        return [
+            f"NHL Consensus Historical Record is 0-0 on {zeros} card(s){tail}.{why}"
+        ]
+    return []
+
+
+def props_board_js_issues(js: str) -> list[str]:
+    """FAIL when the props page invents Saved picks or drops the prop-type board."""
+    js = js or ""
+    issues: list[str] = []
+    if "Saved picks" in js:
+        issues.append('Props board still names a model "Saved picks".')
+    if "Results by prop type" not in js:
+        issues.append("Props results board is missing Results by prop type.")
+    return issues
+
+
+def footer_gap_css_issues(css: str) -> list[str]:
+    """FAIL when research pages still reserve a tall empty band above the footer."""
+    css = css or ""
+    if re.search(r"min-height:\s*58vh", css):
+        return [
+            "Research layout still uses min-height 58vh, which leaves a white gap above the footer."
+        ]
+    return []
+
+
+def blog_size_css_issues(css: str) -> list[str]:
+    """FAIL when the blog cards are still the old small scroller."""
+    css = css or ""
+    if "blog" not in css.lower() and "960px" not in css and "1344px" not in css:
+        return []
+    if "960px" in css and "1344px" not in css:
+        return ["Blog cards are still the old 960px scroller. They were enlarged."]
+    return []
+
+
+def performance_roi_issues(html: str) -> list[str]:
+    """FAIL when Model Performance shows a record table and no ROI."""
+    html = html or ""
+    if "Model Performance" not in html and "performance" not in html.lower():
+        return []
+    if not re.search(r"\d+\s*[-–]\s*\d+", html):
+        return []
+    if not re.search(r"\bROI\b", html):
+        return ["Model Performance shows a record and no ROI."]
+    return []
 
 
 def results_math_issues(
