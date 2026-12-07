@@ -33,6 +33,12 @@ _TOTAL_ROW_RE = re.compile(
     r'<td class="val-pl">[\s\S]*?</td>\s*<td class="val-xs">([\s\S]*?)</td>',
     re.I,
 )
+# Pick-v2 college cards put the Vegas total on this chip, not data-books-total
+# (that attribute is premium-gated on the shared wrapper).
+_BOOKS_TOTAL_CHIP = re.compile(
+    r'line-chip-label">\s*Books total\s*</div>\s*<div class="line-chip-val">\s*(?:O/U\s*)?(\d+(?:\.\d+)?)',
+    re.I,
+)
 
 
 def _db_path() -> Path:
@@ -65,8 +71,9 @@ def _line(raw: str | None) -> float | None:
 def _last3(conn, sport: str, team: str, before: str) -> list[tuple[float, float]]:
     rows = conn.execute(
         "SELECT home_team_id, home_score, away_score FROM games "
-        "WHERE sport = ? AND home_score IS NOT NULL AND away_score IS NOT NULL "
-        "AND (home_team_id = ? OR away_team_id = ?) AND date(game_date) < date(?) "
+        "WHERE sport = ? COLLATE NOCASE AND home_score IS NOT NULL AND away_score IS NOT NULL "
+        "AND (home_team_id = ? COLLATE NOCASE OR away_team_id = ? COLLATE NOCASE) "
+        "AND date(game_date) < date(?) "
         "ORDER BY date(game_date) DESC, game_date DESC LIMIT 3",
         (sport, team, team, before),
     ).fetchall()
@@ -139,6 +146,32 @@ def _short(full: str, shown: list[str], idx: int) -> str:
     return parts[-1] if parts else full
 
 
+def _sql_ref_total(gid: str) -> float | None:
+    """Vegas total, then the stored XSharp total, from the same DB last-3 uses."""
+    conn, own = _open_db()
+    try:
+        for sql in (
+            "SELECT total FROM betting_lines WHERE game_id = ? AND total IS NOT NULL AND total > 0 LIMIT 1",
+            "SELECT lock_xs_total FROM predictions WHERE game_id = ? AND lock_xs_total IS NOT NULL LIMIT 1",
+        ):
+            try:
+                row = conn.execute(sql, (gid,)).fetchone()
+            except sqlite3.Error:
+                continue
+            if not row or row[0] is None:
+                continue
+            try:
+                val = float(row[0])
+            except (TypeError, ValueError):
+                continue
+            if val > 0:
+                return val
+    finally:
+        if own:
+            conn.close()
+    return None
+
+
 def h2h_text(gid: str, card: str) -> str | None:
     """The H2H Last 10 line for one card, or None when either team has no finals."""
     nums = _numbers(gid)
@@ -161,15 +194,57 @@ def h2h_text(gid: str, card: str) -> str | None:
     if vegas is None:
         m = re.search(r'data-books-total="([^"]*)"', card)
         vegas = _line(m.group(1)) if m else None
+    if vegas is None:
+        m = _BOOKS_TOTAL_CHIP.search(card)
+        vegas = float(m.group(1)) if m else None
     if xs is None:
         m = re.search(r'data-xs-total="([^"]*)"', card)
         xs = _line(m.group(1)) if m else None
     ref = vegas if vegas is not None else xs
+    if ref is None:
+        ref = _sql_ref_total(gid)
     if ref is not None:
         over = sum(1 for t in totals if t > ref)
         under = sum(1 for t in totals if t < ref)
         text += f" · Combined record: {over}-{under} Over"
     return text
+
+
+def _write_h2h(html: str, text: str) -> str:
+    esc = _html.escape(text, quote=False)
+    html = _SF_RE.sub(lambda m: m.group(1) + esc + m.group(3), html, count=1)
+    html = _CHIP_RE.sub(lambda m: m.group(1) + esc + m.group(3), html, count=1)
+    attr = _html.escape(text, quote=True)
+    html = re.sub(r'\bdata-h2h="[^"]*"', f'data-h2h="{attr}"', html, count=1)
+    html = re.sub(r'\bdata-h2h-l3="[^"]*"', f'data-h2h-l3="{attr}"', html, count=1)
+    return html
+
+
+def stamp_card_list(cards: list) -> None:
+    """Fill Combined record on the cards this response is about to send. One page only."""
+    if not cards:
+        return
+    conn, own = _open_db()
+    held = getattr(_CONN, "conn", None)
+    if held is None:
+        _CONN.conn = conn
+    try:
+        for card in cards:
+            html = (card or {}).get("html") or ""
+            if "H2H Last 10" not in html or "Combined record:" in html:
+                continue
+            m = _GID_RE.search(html)
+            if not m:
+                continue
+            text = h2h_text(m.group(1), html)
+            if not text:
+                continue
+            card["html"] = _write_h2h(html, text)
+    finally:
+        if held is None:
+            _CONN.conn = None
+        if own:
+            conn.close()
 
 
 def fill_served_college_h2h(key: str, html: str) -> str:

@@ -194,16 +194,13 @@
 {% set _pick_s = (_chart_pick|string)|trim if (_chart_pick is defined and _chart_pick) else '' %}
 {% set _away_short = (team_short(away_id)|string)|trim %}
 {% set _home_short = (team_short(home_id)|string)|trim %}
-{# Soccer: Draw under VS only when PL projected scores match, or Kalshi is ~50/50. #}
+{# Soccer: Draw pick = 1X2 winner is Draw (not a projected-score tie or Kalshi). #}
 {% if sport == 'SOCCER' %}
-  {% if _pl_ah is not none and _pl_hh is not none and (_pl_ah|float) == (_pl_hh|float) %}
+  {% set _dp = card.face_draw_prob if card.face_draw_prob is defined and card.face_draw_prob is not none else none %}
+  {% if card.face_pick_team is defined and (card.face_pick_team|string)|trim|lower == 'draw' %}
     {% set _face.soccer_draw = true %}
-  {% elif card.kalshi is defined and card.kalshi %}
-    {% set _kx_a = card.kalshi.away.prob if card.kalshi.away is defined and card.kalshi.away.prob is defined else none %}
-    {% set _kx_h = card.kalshi.home.prob if card.kalshi.home is defined and card.kalshi.home.prob is defined else none %}
-    {% if _kx_a is not none and _kx_h is not none and ((_kx_a|float) - 50)|abs <= 1.0 and ((_kx_h|float) - 50)|abs <= 1.0 %}
-      {% set _face.soccer_draw = true %}
-    {% endif %}
+  {% elif _dp is not none and _fh is not none and _fa is not none and (_dp|float) >= (_fh|float) and (_dp|float) >= (_fa|float) %}
+    {% set _face.soccer_draw = true %}
   {% endif %}
 {% endif %}
 {% set _soccer_face_draw = _face.soccer_draw %}
@@ -238,7 +235,7 @@
 
 {% if _picks_v2 %}
 {# Shared picks-only face (v2). Results cards keep the shared face below. #}
-<div class="{{ _v2 }}-pick-v2">
+<div class="{{ _v2 }}-pick-v2"{% if sport == 'SOCCER' and _soccer_face_draw %} data-soccer-draw-pick="1"{% endif %}>
 <header class="pick-card-header">
     <div class="{{ _v2 }}-v2-head-left">
         {% if sport == 'SOCCER' and card.league is defined and card.league %}
@@ -275,8 +272,10 @@
     </div>
     <div class="matchup-at{% if _soccer_face_draw %} is-draw{% endif %}">
         <span class="{{ _v2 }}-v2-vs-pill">VS</span>
-        {% if _soccer_face_draw %}
-        <span class="{{ _v2 }}-v2-draw-dot" title="Draw">Draw</span>
+        {% if sport == 'SOCCER' and card.face_draw_prob is defined and card.face_draw_prob is not none %}
+        <span class="{{ _v2 }}-v2-draw-dot{% if _soccer_face_draw %} is-pick{% endif %}" title="Draw {{ card.face_draw_prob }}%">Draw<span class="{{ _v2 }}-v2-draw-pct">{{ card.face_draw_prob }}%</span></span>
+        {% elif _soccer_face_draw %}
+        <span class="{{ _v2 }}-v2-draw-dot is-pick" title="Draw">Draw</span>
         {% endif %}
     </div>
     <div class="team-slot {% if _home_favored %}favored{% endif %}">
@@ -318,7 +317,7 @@
     </div>
 </div>
 
-{% if card.kalshi is defined and card.kalshi and not _paywall %}
+{% if sport != 'SOCCER' and card.kalshi is defined and card.kalshi and not _paywall %}
 {% set _kx = card.kalshi %}
 {% set _kx_away = _kx.away if _kx.away is defined else none %}
 {% set _kx_home = _kx.home if _kx.home is defined else none %}
@@ -421,7 +420,7 @@
 </div>
 {% endif %}
 
-{% if sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'SOCCER', 'TENNIS', 'UFC', 'WNBA', 'MLB'] and card.kalshi is defined and card.kalshi and not _paywall %}
+{% if sport in ['NBA', 'NHL', 'NCAAB', 'NCAAW', 'NFL', 'NCAAF', 'TENNIS', 'UFC', 'WNBA', 'MLB'] and card.kalshi is defined and card.kalshi and not _paywall %}
 {% set _kx = card.kalshi %}
 {% set _kx_away = _kx.away if _kx.away is defined else none %}
 {% set _kx_home = _kx.home if _kx.home is defined else none %}

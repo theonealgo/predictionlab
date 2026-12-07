@@ -51,6 +51,11 @@ function leagueOf(card) {
   return match ? match[1] : '';
 }
 
+function isSoccerDrawCard(card) {
+  const html = card.html || '';
+  return /\bdata-soccer-draw-pick="1"/.test(html) || /matchup-at[^>]*\bis-draw\b/.test(html);
+}
+
 // The tournament a tennis card names (Event row, or data-event when the free face strips details).
 function eventOf(card) {
   const stamped = /data-event="([^"]*)"/.exec(card.html || '');
@@ -62,7 +67,9 @@ function eventOf(card) {
 // Filters for soccer: one per league. The 'All' chip is handled by the page.
 function leagueMatchers(labels) {
   return Object.fromEntries(
-    labels.filter((label) => label !== 'All').map((label) => [label, (card) => leagueOf(card) === label]),
+    labels
+      .filter((label) => label !== 'All' && label !== 'Soccer Draws')
+      .map((label) => [label, (card) => leagueOf(card) === label]),
   );
 }
 
@@ -138,15 +145,9 @@ export default function SportPage({ slug }) {
   const cards = payload?.cards || [];
   // Phones show one column at a time; this switch flips between the games and the results.
   const [mobilePane, setMobilePane] = useState('predictions');
-  // Do not hold results behind a multi-minute cards build (tennis cold start).
-  // Start the results iframe after a short pause even if cards are still warming.
-  const [resultsGo, setResultsGo] = useState(false);
-  useEffect(() => {
-    setResultsGo(false);
-    const timer = window.setTimeout(() => setResultsGo(true), 1200);
-    return () => window.clearTimeout(timer);
-  }, [slug]);
-  const resultsEnabled = isGolf || cardsReady || resultsGo || mobilePane === 'results';
+  // Predictions cards first. Results wait until that fetch finishes, unless the
+  // visitor opens Results on the phone.
+  const resultsEnabled = isGolf || cardsReady || mobilePane === 'results';
   // Tennis left-nav tournament links use ?league=…; free cards often have no Event row, so a
   // dead filter would show an empty slate. Fall back to All when nothing matches.
   useEffect(() => {
@@ -254,11 +255,17 @@ export default function SportPage({ slug }) {
     : sport === 'SOCCER' ? leagueMatchers(nav.filters)
     : sport === 'TENNIS' ? Object.fromEntries(tennisEvents.map((name) => [name, (card) => eventOf(card) === name]))
     : nameMatchers(conference);
-  const filterWorks = (label) => label === 'All' || Boolean(groupMatchers && groupMatchers[label]);
+  const filterWorks = (label) => {
+    if (label === 'All') return true;
+    if (sport === 'SOCCER' && label === 'Soccer Draws') return true;
+    return Boolean(groupMatchers && groupMatchers[label]);
+  };
 
   const matches = (card) => {
     let inFilter = true;
-    if (groupMatchers && filter !== 'All' && groupMatchers[filter]) {
+    if (sport === 'SOCCER' && filter === 'Soccer Draws') {
+      inFilter = isSoccerDrawCard(card);
+    } else if (groupMatchers && filter !== 'All' && groupMatchers[filter]) {
       inFilter = groupMatchers[filter](card);
     }
     const onTeam = !teamFilter || card.home === teamFilter || card.away === teamFilter;

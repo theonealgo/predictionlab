@@ -20304,12 +20304,9 @@ def _restore_last3_after(fn):
                 and not response.direct_passthrough
             ):
                 html = response.get_data(as_text=True)
+                # Restore baked last-3 text from data-h2h only. Do not walk sqlite
+                # here — that hung the only worker so results stayed on Loading.
                 fixed = _restore_last3_h2h(html)
-                try:
-                    from h2h_last3 import apply_h2h_last3
-                    fixed = apply_h2h_last3(fixed)
-                except Exception as _h2h_e:
-                    logger.debug(f"[h2h-l3] rewrite failed: {_h2h_e}")
                 if fixed != html:
                     response.set_data(fixed)
         except Exception:

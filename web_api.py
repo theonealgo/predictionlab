@@ -1790,6 +1790,12 @@ def _filter_cards_by_league(cards, league: str | None):
     if not raw or raw.lower() in {'all', '*'}:
         return list(cards or [])
     want = _league_slug(raw)
+    if want in ('soccer-draws', 'draws'):
+        return [
+            card for card in (cards or [])
+            if re.search(r'\bdata-soccer-draw-pick="1"', (card or {}).get('html') or '', flags=re.I)
+            or re.search(r'matchup-at[^>]*\bis-draw\b', (card or {}).get('html') or '', flags=re.I)
+        ]
     out = []
     for card in cards or []:
         label = _card_league_label(card)
@@ -1851,6 +1857,12 @@ def _card_page(slug, tier, app, offset, limit, span=None, league=None):
             source = _filter_cards_by_league(source, league)
         total = len(source)
         cards = source[offset:offset+limit]
+        if sport in ('NCAAB', 'NCAAW'):
+            try:
+                from h2h_last3 import stamp_card_list
+                stamp_card_list(cards)
+            except Exception:
+                pass
         next_offset = offset+len(cards) if offset+len(cards) < total else None
         # Never flag refreshing when cards are already on hand — the client skips
         # caching refreshing payloads and the homepage would refetch every sport
