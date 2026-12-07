@@ -78,40 +78,59 @@ def _last3(conn, sport: str, team: str, before: str) -> list[tuple[float, float]
     return out
 
 
-def _numbers(gid: str):
+def _numbers_with(conn, gid: str):
     """(home, away, home avg, away avg, game totals) or None when either team has no finals."""
     hit = _MEMO.get(gid)
     if hit and time.time() - hit[0] < _MEMO_TTL:
         return hit[1]
     out = None
     try:
-        conn = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2)
-        try:
+        row = conn.execute(
+            "SELECT sport, home_team_id, away_team_id, date(game_date) FROM games WHERE game_id = ?",
+            (gid,),
+        ).fetchone()
+        # Upcoming picks live in predictions, not games. Without this fallback
+        # every NCAAB/NCAAW pick card had no last-3 and showed First meeting.
+        if not (row and row[1] and row[2] and row[3]):
             row = conn.execute(
-                "SELECT sport, home_team_id, away_team_id, date(game_date) FROM games WHERE game_id = ?",
+                "SELECT sport, home_team_id, away_team_id, date(game_date) "
+                "FROM predictions WHERE game_id = ? LIMIT 1",
                 (gid,),
             ).fetchone()
-            if row and row[1] and row[2] and row[3]:
-                sport, home, away, day = row
-                hg = _last3(conn, sport, home, day)
-                ag = _last3(conn, sport, away, day)
-                # Early season: use the finals a team has (up to 3).
-                if hg and ag:
-                    out = (
-                        home,
-                        away,
-                        sum(s for s, _ in hg) / len(hg),
-                        sum(s for s, _ in ag) / len(ag),
-                        [s + o for s, o in hg + ag],
-                    )
-        finally:
-            conn.close()
+        if row and row[1] and row[2] and row[3]:
+            sport, home, away, day = row
+            hg = _last3(conn, sport, home, day)
+            ag = _last3(conn, sport, away, day)
+            # Early season: use the finals a team has (up to 3).
+            if hg and ag:
+                out = (
+                    home,
+                    away,
+                    sum(s for s, _ in hg) / len(hg),
+                    sum(s for s, _ in ag) / len(ag),
+                    [s + o for s, o in hg + ag],
+                )
     except sqlite3.Error:
-        return None
+        out = None
     if len(_MEMO) > 20000:
         _MEMO.clear()
     _MEMO[gid] = (time.time(), out)
     return out
+
+
+def _numbers(gid: str):
+    """(home, away, home avg, away avg, game totals) or None when either team has no finals."""
+    hit = _MEMO.get(gid)
+    if hit and time.time() - hit[0] < _MEMO_TTL:
+        return hit[1]
+    try:
+        conn = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2)
+        try:
+            return _numbers_with(conn, gid)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
 
 
 def _short(full: str, shown: list[str], idx: int) -> str:
@@ -121,9 +140,9 @@ def _short(full: str, shown: list[str], idx: int) -> str:
     return parts[-1] if parts else full
 
 
-def h2h_text(gid: str, card: str) -> str | None:
+def h2h_text(gid: str, card: str, conn=None) -> str | None:
     """The H2H Last 10 line for one card, or None when either team has no finals."""
-    nums = _numbers(gid)
+    nums = _numbers_with(conn, gid) if conn is not None else _numbers(gid)
     if not nums:
         return None
     home, away, h_avg, a_avg, totals = nums
@@ -158,6 +177,25 @@ def apply_h2h_last3(page: str) -> str:
     """Rewrite every H2H Last 10 value (card face, chart chip, data-h2h) on a page."""
     if not page or "H2H Last 10" not in page or "data-game-id" not in page:
         return page
+    # A page that already carries the last-3 line does not need another
+    # sqlite pass. Dashes and "First meeting" still get rewritten.
+    filled = len(re.findall(
+        r'H2H Last 10</span>\s*<span class="sf-val">[^<]*·', page, flags=re.I,
+    ))
+    empty = len(re.findall(
+        r'H2H Last 10</span>\s*<span class="sf-val">\s*(?:—|–|-|&mdash;|First meeting)\s*</span>',
+        page,
+        flags=re.I,
+    ))
+    first = len(re.findall(
+        r'H2H Last 10</span>\s*<span class="sf-val">\s*First meeting\s*</span>',
+        page,
+        flags=re.I,
+    ))
+    # Always rewrite leftover First meeting. The old skip (filled >= empty)
+    # left college pick cards on First meeting after a partial fill.
+    if filled >= 20 and empty == 0 and first == 0:
+        return page
     starts = [(m.start(), m.group(1)) for m in _GID_RE.finditer(page)]
     if not starts:
         return page
@@ -166,6 +204,11 @@ def apply_h2h_last3(page: str) -> str:
         end = starts[i + 1][0] if i + 1 < len(starts) else len(page)
         cards[gid] = cards.get(gid, "") + page[pos:end]
     texts: dict[str, str | None] = {}
+    conn = None
+    try:
+        conn = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2)
+    except sqlite3.Error:
+        conn = None
 
     def _for(pos: int) -> str | None:
         gid = None
@@ -176,7 +219,7 @@ def apply_h2h_last3(page: str) -> str:
         if gid is None:
             return None
         if gid not in texts:
-            texts[gid] = h2h_text(gid, cards.get(gid, ""))
+            texts[gid] = h2h_text(gid, cards.get(gid, ""), conn)
         return texts[gid]
 
     def _sub(regex: re.Pattern, s: str) -> str:
@@ -193,22 +236,51 @@ def apply_h2h_last3(page: str) -> str:
         out.append(s[last:])
         return "".join(out)
 
-    page = _sub(_SF_RE, page)
-    page = _sub(_CHIP_RE, page)
+    try:
+        page = _sub(_SF_RE, page)
+        page = _sub(_CHIP_RE, page)
 
-    def _attr(m: re.Match) -> str:
-        tag = m.group(0)
-        g = _GID_RE.search(tag)
-        if not g:
+        def _attr(m: re.Match) -> str:
+            tag = m.group(0)
+            g = _GID_RE.search(tag)
+            if not g:
+                return tag
+            if g.group(1) not in texts:
+                texts[g.group(1)] = h2h_text(g.group(1), cards.get(g.group(1), ""), conn)
+            val = texts[g.group(1)]
+            if val is None:
+                return tag
+            esc = _html.escape(val, quote=True)
+            tag = re.sub(r'\bdata-h2h="[^"]*"', f'data-h2h="{esc}"', tag, count=1)
+            tag = re.sub(r'\bdata-h2h-l3="[^"]*"', f'data-h2h-l3="{esc}"', tag, count=1)
             return tag
-        if g.group(1) not in texts:
-            texts[g.group(1)] = h2h_text(g.group(1), cards.get(g.group(1), ""))
-        val = texts[g.group(1)]
-        if val is None:
-            return tag
-        esc = _html.escape(val, quote=True)
-        tag = re.sub(r'\bdata-h2h="[^"]*"', f'data-h2h="{esc}"', tag, count=1)
-        tag = re.sub(r'\bdata-h2h-l3="[^"]*"', f'data-h2h-l3="{esc}"', tag, count=1)
-        return tag
 
-    return re.sub(r'<div\b[^>]*\bdata-h2h="[^"]*"[^>]*>', _attr, page)
+        page = re.sub(r'<div\b[^>]*\bdata-h2h="[^"]*"[^>]*>', _attr, page)
+        # College leftover "First meeting" means no last-3 finals in the DB, not
+        # that the two teams have never played. Show a dash.
+        if "NCAAB_" in page or "NCAAW_" in page:
+            page = re.sub(
+                r'(H2H Last 10</span>\s*<span class="sf-val">)\s*First meeting\s*(</span>)',
+                r'\1—\2',
+                page,
+                flags=re.I,
+            )
+            page = re.sub(
+                r'(<div class="line-chip-val">)\s*First meeting\s*(</div>)',
+                r'\1—\2',
+                page,
+                flags=re.I,
+            )
+            page = re.sub(
+                r'\bdata-h2h="First meeting"',
+                'data-h2h="—"',
+                page,
+                flags=re.I,
+            )
+        return page
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass

@@ -619,6 +619,8 @@ class ContentAuditor:
             tennis_picks_slate_issues,
             kalshi_card_number_issues,
             kalshi_picks_coverage_issues,
+            college_results_h2h_issues,
+            book_roi_window_issues,
         )
         _skip_junk = {"mlb-picks", "tennis-picks", "ufc-picks"}
         for slug in SPORT_PICKS_SLUGS:
@@ -1069,6 +1071,25 @@ class ContentAuditor:
                         "Spread and Over/Under tiles name Prediction Lab or XSharp"
                     ),
                     url=path, auditor=self.NAME))
+                if sport_name in ("NCAAB", "NCAAW"):
+                    h2h_college = college_results_h2h_issues(html)
+                    self.r.add(CheckResult(
+                        label=f"{sport_name} results H2H Last 10",
+                        status=FAIL if h2h_college else PASS,
+                        message="; ".join(h2h_college) if h2h_college else (
+                            "H2H Last 10 is each team's last 3 games"
+                        ),
+                        url=path, auditor=self.NAME))
+                if sport_name in (
+                    "NBA", "NHL", "NFL", "NCAAF", "NCAAB", "NCAAW", "SOCCER", "MLB", "WNBA",
+                ):
+                    roi_miss = book_roi_window_issues(html)
+                    if roi_miss:
+                        self.r.add(CheckResult(
+                            label=f"{sport_name} book ROI",
+                            status=FAIL,
+                            message="; ".join(roi_miss),
+                            url=path, auditor=self.NAME))
             if not html or "Consensus Based Betting Records" not in html:
                 continue
             sport_name = slug.split("-")[0].upper()
@@ -1304,6 +1325,135 @@ class ContentAuditor:
                 message="Navbar search overlay does NOT call /api/search — "
                         "it only filters static links, so team searches return nothing",
                 url="/", auditor=self.NAME))
+
+        self._audit_owner_regressions()
+
+    def _audit_owner_regressions(self):
+        """Fails named by the owner: NHL 0-0 chips, props board, footer gap, blog size, performance ROI."""
+        from chart_shape import (
+            blog_size_css_issues,
+            footer_gap_css_issues,
+            nhl_consensus_chip_issues,
+            performance_roi_issues,
+            props_board_js_issues,
+        )
+        try:
+            resp = self.s.get(
+                urljoin(self.base, "/api/web/sports/nhl-picks/cards?limit=40"),
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=True,
+            )
+            cards = []
+            if resp.status_code == 200:
+                payload = resp.json()
+                cards = [
+                    (c or {}).get("html") or ""
+                    for c in (payload.get("cards") or [])
+                ]
+            chips = nhl_consensus_chip_issues(cards)
+            if chips:
+                self.r.add(CheckResult(
+                    label="NHL consensus record cards",
+                    status=FAIL,
+                    message="; ".join(chips),
+                    url="/api/web/sports/nhl-picks/cards",
+                    auditor=self.NAME))
+            elif cards and any("consensus-hist" in c for c in cards):
+                self.r.add(CheckResult(
+                    label="NHL consensus record cards",
+                    status=PASS,
+                    message="Consensus chips are not stuck on 0-0",
+                    url="/api/web/sports/nhl-picks/cards",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="NHL consensus record cards",
+                status=FAIL,
+                message=f"Could not read NHL cards: {exc}",
+                url="/api/web/sports/nhl-picks/cards",
+                auditor=self.NAME))
+
+        try:
+            shell = self.s.get(
+                urljoin(self.base, "/static/web/index.html"),
+                timeout=REQUEST_TIMEOUT,
+            )
+            srcs = re.findall(r'src="([^"]+index-[^"]+\.js[^"]*)"', shell.text or "")
+            css_hrefs = re.findall(r'href="([^"]+index-[^"]+\.css[^"]*)"', shell.text or "")
+            js = ""
+            for src in srcs[:1]:
+                js_resp = self.s.get(urljoin(self.base, src), timeout=REQUEST_TIMEOUT)
+                js = js_resp.text or ""
+            prop_issues = props_board_js_issues(js)
+            self.r.add(CheckResult(
+                label="Props results board",
+                status=FAIL if prop_issues else PASS,
+                message="; ".join(prop_issues) if prop_issues else (
+                    "Results by prop type is on the page, and Saved picks is not a model"
+                ),
+                url="/player-props",
+                auditor=self.NAME))
+            blog_issues: list[str] = []
+            for href in css_hrefs[:2]:
+                css_resp = self.s.get(urljoin(self.base, href), timeout=REQUEST_TIMEOUT)
+                blog_issues.extend(blog_size_css_issues(css_resp.text or ""))
+            if blog_issues:
+                self.r.add(CheckResult(
+                    label="Blog card size",
+                    status=FAIL,
+                    message="; ".join(blog_issues),
+                    url="/blog",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="Props results board",
+                status=FAIL,
+                message=f"Could not read the props page script: {exc}",
+                url="/player-props",
+                auditor=self.NAME))
+
+        try:
+            css_resp = self.s.get(
+                urljoin(self.base, "/static/css/research-theme.css"),
+                timeout=REQUEST_TIMEOUT,
+            )
+            gap = footer_gap_css_issues(css_resp.text or "")
+            if gap:
+                self.r.add(CheckResult(
+                    label="Footer white gap",
+                    status=FAIL,
+                    message="; ".join(gap),
+                    url="/methodology",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="Footer white gap",
+                status=FAIL,
+                message=f"Could not read research CSS: {exc}",
+                url="/static/css/research-theme.css",
+                auditor=self.NAME))
+
+        try:
+            perf = self.s.get(
+                urljoin(self.base, "/performance"),
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=True,
+            )
+            roi_issues = performance_roi_issues(perf.text or "")
+            if roi_issues:
+                self.r.add(CheckResult(
+                    label="Model Performance ROI",
+                    status=FAIL,
+                    message="; ".join(roi_issues),
+                    url="/performance",
+                    auditor=self.NAME))
+        except Exception as exc:
+            self.r.add(CheckResult(
+                label="Model Performance ROI",
+                status=FAIL,
+                message=f"Performance page did not load: {exc}",
+                url="/performance",
+                auditor=self.NAME))
 
 
 # ═══════════════════════════════════════════════════════════════════════════

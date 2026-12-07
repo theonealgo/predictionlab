@@ -335,6 +335,15 @@ header.pl2-header .pl-drawer-folder[open] {
 }
 
 /* Footer: light grey, the PredictionLab name with the social icons, four link columns, then the legal line. */
+/* The fixed join bar used to leave a white strip under the footer. The
+   footer background runs to the bottom of the page instead. */
+body:has(.join-premium-bar) {
+  padding-bottom: 0;
+}
+body:has(.join-premium-bar) footer.site-directory-footer {
+  padding-bottom: 84px;
+}
+
 footer.site-directory-footer {
   position: static;
   z-index: auto;

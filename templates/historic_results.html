@@ -3,6 +3,7 @@
 {% block head_meta %}
 <meta name="description" content="{% if season %}Prediction Lab {{ season_label }} season results: moneyline, spread, and total records for every model across all sports.{% else %}Prediction Lab historic results: every model's season record for each year, across all sports.{% endif %}">
 <link rel="canonical" href="https://predictionlab.io/historic-results{% if season %}/{{ season }}{% endif %}">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"PredictionLab historic model results{% if season %} {{ season_label }}{% endif %}","description":"Graded model records by sport and season. Moneyline, spread, and total counts from forecasts saved before the games.","url":"https://predictionlab.io/historic-results{% if season %}/{{ season }}{% endif %}","creator":{"@type":"Organization","name":"PredictionLab","url":"https://predictionlab.io/"}}</script>
 <style>
 .hr-wrap{max-width:1200px;margin:0 auto;padding:10px 16px 28px}
 .hr-wrap h1{font-size:1.8rem;margin:0 0 6px;text-align:center}

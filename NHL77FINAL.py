@@ -232,6 +232,8 @@ _SPORT_RESULTS_TTL_BY_SPORT = {
     'WNBA': 300,
     'SOCCER': 300,
 }
+# Stale-while-revalidate window for in-process results HTML (see _stale_page_cache_get).
+_STALE_PAGE_TTL_MULTIPLIER = 5
 _SOCCER_MODEL_CACHE: dict = {}
 _SOCCER_MODEL_TTL = 900
 _LANDING_BANNER_CACHE = {'ts': 0, 'messages': []}
@@ -3068,7 +3070,10 @@ def _nhl_set_last3_h2h(conn, card, home, away, before_date=None, sport: str = 'N
         if len(ag) < 3:
             _ncaaf_load_espn_team_finals(away)
             ag = _espn_team_last_games(sport, away, before_date, 3) or ag
-    if len(hg) < 3 or len(ag) < 3:
+    # College H2H Last 10 = each team's last 3 finals (or fewer early season).
+    # Requiring 3+3 left every NCAAB/NCAAW card blank, then "First meeting".
+    _need = 1 if str(sport or '').upper() in ('NCAAB', 'NCAAW') else 3
+    if len(hg) < _need or len(ag) < _need:
         return
     h_avg = sum(s for s, _ in hg) / len(hg)
     a_avg = sum(s for s, _ in ag) / len(ag)
@@ -3228,7 +3233,7 @@ def _attach_h2h_projection_to_predictions__nba(sport, predictions, n: int = 10):
 
 
 def _attach_h2h_projection_to_predictions__ncaab(sport, predictions, n: int = 10):
-    """Set pred['our_total'] and pred['our_spread'] using last-N H2H averages."""
+    """NCAAB H2H Last 10 = each team's last 3 finals, not meetings."""
     if not predictions:
         return
     try:
@@ -3240,37 +3245,9 @@ def _attach_h2h_projection_to_predictions__ncaab(sport, predictions, n: int = 10
         for pred in predictions:
             ht = pred.get('home_team_id')
             at = pred.get('away_team_id')
-            _min_h2h = 1
-            proj = _compute_h2h_projection(conn, sport, ht, at, n=n, min_games=_min_h2h)
-            if proj:
-                # H2H Last 10 chip only. Soccer PL AH/total come from the model,
-                # not this average — writing our_* here blanked PL odds on cups.
-                pred['h2h_last10_total'] = proj['our_total']
-                pred['h2h_last10_games'] = proj['games_used']
-                pred['h2h_last10_home_wins'] = proj.get('home_wins')
-                pred['h2h_last10_away_wins'] = proj.get('away_wins')
-                pred['h2h_last10_draws'] = proj.get('draws')
-                if str(sport or '').upper() != 'SOCCER':
-                    pred['our_total_games'] = proj['games_used']
-                    pred['our_avg_home'] = proj['avg_home']
-                    pred['our_avg_away'] = proj['avg_away']
-                    if not pred.get('_picks_locked') and pred.get('stored_ensemble_prob') is None:
-                        pred['our_total'] = proj['our_total']
-                else:
-                    pred['our_total_games'] = proj['games_used']
-            else:
-                pred.setdefault('our_total', None)
-                pred.setdefault('our_total_games', 0)
-                pred.setdefault('h2h_last10_total', None)
-                pred.setdefault('h2h_last10_games', 0)
-                pred.setdefault('h2h_last10_home_wins', None)
-                pred.setdefault('h2h_last10_away_wins', None)
-                pred.setdefault('h2h_last10_draws', None)
-                if str(sport or '').upper() == 'SOCCER':
-                    pred.setdefault(
-                        'h2h_missing_reason',
-                        'No prior completed meetings between these clubs in our records.',
-                    )
+            _before = (pred.get('date') or pred.get('game_date') or '')[:10] or None
+            _nhl_set_last3_h2h(conn, pred, ht, at, before_date=_before, sport='NCAAB')
+            pred.pop('h2h_missing_reason', None)
     finally:
         try:
             conn.close()
@@ -3279,7 +3256,7 @@ def _attach_h2h_projection_to_predictions__ncaab(sport, predictions, n: int = 10
 
 
 def _attach_h2h_projection_to_predictions__ncaaw(sport, predictions, n: int = 10):
-    """Set pred['our_total'] and pred['our_spread'] using last-N H2H averages."""
+    """NCAAW H2H Last 10 = each team's last 3 finals, not meetings."""
     if not predictions:
         return
     try:
@@ -3291,37 +3268,9 @@ def _attach_h2h_projection_to_predictions__ncaaw(sport, predictions, n: int = 10
         for pred in predictions:
             ht = pred.get('home_team_id')
             at = pred.get('away_team_id')
-            _min_h2h = 1
-            proj = _compute_h2h_projection(conn, sport, ht, at, n=n, min_games=_min_h2h)
-            if proj:
-                # H2H Last 10 chip only. Soccer PL AH/total come from the model,
-                # not this average — writing our_* here blanked PL odds on cups.
-                pred['h2h_last10_total'] = proj['our_total']
-                pred['h2h_last10_games'] = proj['games_used']
-                pred['h2h_last10_home_wins'] = proj.get('home_wins')
-                pred['h2h_last10_away_wins'] = proj.get('away_wins')
-                pred['h2h_last10_draws'] = proj.get('draws')
-                if str(sport or '').upper() != 'SOCCER':
-                    pred['our_total_games'] = proj['games_used']
-                    pred['our_avg_home'] = proj['avg_home']
-                    pred['our_avg_away'] = proj['avg_away']
-                    if not pred.get('_picks_locked') and pred.get('stored_ensemble_prob') is None:
-                        pred['our_total'] = proj['our_total']
-                else:
-                    pred['our_total_games'] = proj['games_used']
-            else:
-                pred.setdefault('our_total', None)
-                pred.setdefault('our_total_games', 0)
-                pred.setdefault('h2h_last10_total', None)
-                pred.setdefault('h2h_last10_games', 0)
-                pred.setdefault('h2h_last10_home_wins', None)
-                pred.setdefault('h2h_last10_away_wins', None)
-                pred.setdefault('h2h_last10_draws', None)
-                if str(sport or '').upper() == 'SOCCER':
-                    pred.setdefault(
-                        'h2h_missing_reason',
-                        'No prior completed meetings between these clubs in our records.',
-                    )
+            _before = (pred.get('date') or pred.get('game_date') or '')[:10] or None
+            _nhl_set_last3_h2h(conn, pred, ht, at, before_date=_before, sport='NCAAW')
+            pred.pop('h2h_missing_reason', None)
     finally:
         try:
             conn.close()
@@ -9381,6 +9330,9 @@ def _clear_result_h2h_that_is_this_game(card: dict) -> None:
     """H2H Last 10 must not be this game's final total labeled as one game."""
     if not isinstance(card, dict):
         return
+    # College last-3 can be 1–6 prior finals; do not relabel as First meeting.
+    if str(card.get('sport') or card.get('league') or '').upper() in ('NCAAB', 'NCAAW'):
+        return
     try:
         games = int(card.get('h2h_last10_games') or 0)
     except (TypeError, ValueError):
@@ -14066,7 +14018,7 @@ def _attach_h2h_projection_to_daily_results__nba(sport, daily_results, n: int = 
 
 
 def _attach_h2h_projection_to_daily_results__ncaab(sport, daily_results, n: int = 10):
-    """Set g['our_total']/g['our_spread'] on each completed game using prior H2H."""
+    """NCAAB H2H Last 10 = each team's last 3 finals, not meetings."""
     if not daily_results:
         return
     try:
@@ -14079,55 +14031,9 @@ def _attach_h2h_projection_to_daily_results__ncaab(sport, daily_results, n: int 
             for g in dd.get('games', []):
                 ht = g.get('home')
                 at = g.get('away')
-                _as_of = None
-                if str(sport or '').upper() == 'SOCCER':
-                    _as_of = (g.get('date') or g.get('game_date') or '')[:10] or None
-                _min_h2h = 1 if str(sport or '').upper() == 'SOCCER' else 2
-                proj = _compute_h2h_projection(
-                    conn, sport, ht, at, n=n, min_games=_min_h2h, before_date=_as_of,
-                )
-                if proj:
-                    g['h2h_last10_total'] = proj['our_total']
-                    g['h2h_last10_games'] = proj['games_used']
-                    g['h2h_last10_home_wins'] = proj.get('home_wins')
-                    g['h2h_last10_away_wins'] = proj.get('away_wins')
-                    g['h2h_last10_draws'] = proj.get('draws')
-                    if str(sport or '').upper() == 'SOCCER':
-                        g['our_total_games'] = proj['games_used']
-                    else:
-                        g['our_total'] = proj['our_total']
-                        g['our_total_games'] = proj['games_used']
-                        g['our_avg_home'] = proj['avg_home']
-                        g['our_avg_away'] = proj['avg_away']
-                        try:
-                            g['our_spread'] = _round_to_half(float(proj['avg_home']) - float(proj['avg_away']))
-                        except (TypeError, ValueError):
-                            pass
-                    # MLB run-line pick uses pre-game H2H only (exclude this game).
-                    # our_total / O/U stay on the existing H2H projection.
-                    if sport == 'MLB':
-                        _before = (g.get('date') or g.get('game_date') or '')[:10] or None
-                        if _before:
-                            pre = _compute_h2h_projection(
-                                conn, sport, ht, at, n=n, before_date=_before,
-                            )
-                            if pre:
-                                try:
-                                    g['our_spread'] = _round_to_half(
-                                        float(pre['avg_home']) - float(pre['avg_away'])
-                                    )
-                                except (TypeError, ValueError):
-                                    pass
-                else:
-                    g.setdefault('our_total', None)
-                    g.setdefault('our_total_games', 0)
-                    if str(sport or '').upper() == 'SOCCER':
-                        g.setdefault('h2h_last10_total', None)
-                        g.setdefault('h2h_last10_games', 0)
-                        g.setdefault(
-                            'h2h_missing_reason',
-                            'No prior completed meetings between these clubs in our records.',
-                        )
+                _before = (g.get('date') or g.get('game_date') or '')[:10] or None
+                _nhl_set_last3_h2h(conn, g, ht, at, before_date=_before, sport='NCAAB')
+                g.pop('h2h_missing_reason', None)
     finally:
         try:
             conn.close()
@@ -14136,7 +14042,7 @@ def _attach_h2h_projection_to_daily_results__ncaab(sport, daily_results, n: int 
 
 
 def _attach_h2h_projection_to_daily_results__ncaaw(sport, daily_results, n: int = 10):
-    """Set g['our_total']/g['our_spread'] on each completed game using prior H2H."""
+    """NCAAW H2H Last 10 = each team's last 3 finals, not meetings."""
     if not daily_results:
         return
     try:
@@ -14149,55 +14055,9 @@ def _attach_h2h_projection_to_daily_results__ncaaw(sport, daily_results, n: int 
             for g in dd.get('games', []):
                 ht = g.get('home')
                 at = g.get('away')
-                _as_of = None
-                if str(sport or '').upper() == 'SOCCER':
-                    _as_of = (g.get('date') or g.get('game_date') or '')[:10] or None
-                _min_h2h = 1 if str(sport or '').upper() == 'SOCCER' else 2
-                proj = _compute_h2h_projection(
-                    conn, sport, ht, at, n=n, min_games=_min_h2h, before_date=_as_of,
-                )
-                if proj:
-                    g['h2h_last10_total'] = proj['our_total']
-                    g['h2h_last10_games'] = proj['games_used']
-                    g['h2h_last10_home_wins'] = proj.get('home_wins')
-                    g['h2h_last10_away_wins'] = proj.get('away_wins')
-                    g['h2h_last10_draws'] = proj.get('draws')
-                    if str(sport or '').upper() == 'SOCCER':
-                        g['our_total_games'] = proj['games_used']
-                    else:
-                        g['our_total'] = proj['our_total']
-                        g['our_total_games'] = proj['games_used']
-                        g['our_avg_home'] = proj['avg_home']
-                        g['our_avg_away'] = proj['avg_away']
-                        try:
-                            g['our_spread'] = _round_to_half(float(proj['avg_home']) - float(proj['avg_away']))
-                        except (TypeError, ValueError):
-                            pass
-                    # MLB run-line pick uses pre-game H2H only (exclude this game).
-                    # our_total / O/U stay on the existing H2H projection.
-                    if sport == 'MLB':
-                        _before = (g.get('date') or g.get('game_date') or '')[:10] or None
-                        if _before:
-                            pre = _compute_h2h_projection(
-                                conn, sport, ht, at, n=n, before_date=_before,
-                            )
-                            if pre:
-                                try:
-                                    g['our_spread'] = _round_to_half(
-                                        float(pre['avg_home']) - float(pre['avg_away'])
-                                    )
-                                except (TypeError, ValueError):
-                                    pass
-                else:
-                    g.setdefault('our_total', None)
-                    g.setdefault('our_total_games', 0)
-                    if str(sport or '').upper() == 'SOCCER':
-                        g.setdefault('h2h_last10_total', None)
-                        g.setdefault('h2h_last10_games', 0)
-                        g.setdefault(
-                            'h2h_missing_reason',
-                            'No prior completed meetings between these clubs in our records.',
-                        )
+                _before = (g.get('date') or g.get('game_date') or '')[:10] or None
+                _nhl_set_last3_h2h(conn, g, ht, at, before_date=_before, sport='NCAAW')
+                g.pop('h2h_missing_reason', None)
     finally:
         try:
             conn.close()
@@ -19623,22 +19483,8 @@ def _ncaaw_page_fixes(response):
                 return re.sub(r'<tr\b[^>]*>(?:(?!</tr>)[\s\S])*</tr>', _row, tbl)
 
             out = re.sub(r'<table\b[\s\S]*?</table>', _xs_na, out)
-        if path == "/ncaaw-results" and not is_chart:
-            out = re.sub(
-                r'(<div class="card-details" id="card-details-[^"]*")\s+hidden>',
-                r"\1>",
-                out,
-            )
-            out = re.sub(
-                r'(<button type="button" class="view-details-btn" )aria-expanded="false"'
-                r'([^>]*>\s*)More details',
-                r'\1aria-expanded="true"\2Less details',
-                out,
-            )
-            out = out.replace(
-                '<div class="game-card pick-card" data-',
-                '<div class="game-card pick-card is-expanded" data-',
-            )
+        # Cards stay collapsed. Opening every NCAAW results card made the
+        # browser paint hundreds of detail panels and the page never finished.
         if extra:
             if re.search(r"</body>", out, flags=re.I):
                 out = re.sub(r"</body>", lambda m: extra + "</body>", out, count=1, flags=re.I)
@@ -19745,22 +19591,8 @@ def _ncaab_page_fixes(response):
                 "margin-right:auto!important}"
                 "</style>"
             )
-        if path == "/ncaab-results" and not is_chart:
-            out = re.sub(
-                r'(<div class="card-details" id="card-details-[^"]*")\s+hidden>',
-                r"\1>",
-                out,
-            )
-            out = re.sub(
-                r'(<button type="button" class="view-details-btn" )aria-expanded="false"'
-                r'([^>]*>\s*)More details',
-                r'\1aria-expanded="true"\2Less details',
-                out,
-            )
-            out = out.replace(
-                '<div class="game-card pick-card" data-',
-                '<div class="game-card pick-card is-expanded" data-',
-            )
+        # Cards stay collapsed. Opening every NCAAB results card made the
+        # browser paint hundreds of detail panels and the page never finished.
         if extra:
             if re.search(r"</body>", out, flags=re.I):
                 out = re.sub(r"</body>", lambda m: extra + "</body>", out, count=1, flags=re.I)
@@ -33975,6 +33807,11 @@ def _compute_results_tally_bundle(
     league_scoped=False,
 ):
     """Daily + weekly tallies; when the calendar week is empty, use the latest window with games."""
+    try:
+        import nba_book_roi
+        nba_book_roi.begin_results_roi()
+    except Exception:
+        nba_book_roi = None
     # Safety net: exhibition sides (WNBA All-Star TEAM COOP/SPOON, etc.) never count.
     _mark_exhibition_skip_grading(daily_results)
     yesterday = yesterday_dt.strftime('%Y-%m-%d')
@@ -34069,6 +33906,21 @@ def _compute_results_tally_bundle(
                 f"{fallback_start.strftime('%Y-%m-%d')} to {latest_dt.strftime('%Y-%m-%d')}"
             )
     daily_tally_games = daily_tally.get('games', 0) if daily_tally else 0
+    if nba_book_roi is not None and sport_key in nba_book_roi.ODDS_SPORTS:
+        try:
+            nba_book_roi.stamp_windows(
+                daily_tally,
+                weekly_tally,
+                None,
+                daily_results,
+                DATABASE,
+                night=daily_tally_date,
+                week_start=weekly_start_dt,
+                week_end=weekly_end_dt,
+                sport=sport_key,
+            )
+        except Exception as _book_roi_e:
+            logger.debug("book ROI skipped for %s: %s", sport_key, _book_roi_e)
     return {
         'daily_tally': daily_tally,
         'daily_tally_date': daily_tally_date,
@@ -34080,6 +33932,62 @@ def _compute_results_tally_bundle(
         'weekly_start_dt': weekly_start_dt,
         'weekly_end_dt': weekly_end_dt,
     }
+
+# Each sport runs its own tally copy. The stamp has to sit on the dispatcher,
+# because those copies never reach the block above.
+_tally_bundle_dispatch = _compute_results_tally_bundle
+
+
+def _compute_results_tally_bundle(
+    daily_results,
+    yesterday_dt,
+    *,
+    season_start_dt=None,
+    sport=None,
+    league_scoped=False,
+):
+    bundle = _tally_bundle_dispatch(
+        daily_results,
+        yesterday_dt,
+        season_start_dt=season_start_dt,
+        sport=sport,
+        league_scoped=league_scoped,
+    )
+    sport_key = str(sport or "").upper()
+    if not sport_key:
+        try:
+            sport_key = str(_sport_variant.current_sport() or "").upper()
+        except Exception:
+            sport_key = ""
+    try:
+        import nba_book_roi
+    except Exception:
+        return bundle
+    if not isinstance(bundle, dict) or sport_key not in nba_book_roi.ODDS_SPORTS:
+        try:
+            nba_book_roi.begin_results_roi()
+        except Exception:
+            pass
+        return bundle
+    try:
+        nba_book_roi.stamp_windows(
+            bundle.get("daily_tally"),
+            bundle.get("weekly_tally"),
+            None,
+            daily_results,
+            DATABASE,
+            night=bundle.get("daily_tally_date"),
+            week_start=bundle.get("weekly_start_dt"),
+            week_end=bundle.get("weekly_end_dt"),
+            sport=sport_key,
+        )
+    except Exception as _book_roi_e:
+        logger.debug("book ROI skipped for %s: %s", sport_key, _book_roi_e)
+        try:
+            nba_book_roi.begin_results_roi()
+        except Exception:
+            pass
+    return bundle
 
 def _to_float_safe(val, default=None):
     if val is None:
@@ -72028,7 +71936,7 @@ def build_roi_cards(roi_daily, roi_weekly, roi_total, *, win_pct_primary: bool =
             "roi": f"{entry['roi_pct']}%",
             "detail": f"{wins}-{losses}-{pushes}, {units:+.2f}u",
         }
-    return {
+    cards = {
         "moneyline": {
             "daily": _format_entry(roi_daily.get("moneyline") if roi_daily else None),
             "weekly": _format_entry(roi_weekly.get("moneyline") if roi_weekly else None),
@@ -72045,6 +71953,22 @@ def build_roi_cards(roi_daily, roi_weekly, roi_total, *, win_pct_primary: bool =
             "total": _format_entry(roi_total.get("total") if roi_total else None),
         },
     }
+    try:
+        import nba_book_roi
+        week_labels = nba_book_roi.take_week_book() or {}
+    except Exception:
+        week_labels = {}
+    for market, key in (("moneyline", "ensemble"), ("spread", "spread"), ("total", "total_ou")):
+        text = week_labels.get(key) if isinstance(week_labels, dict) else None
+        block = (cards.get(market) or {}).get("weekly")
+        if text and isinstance(block, dict):
+            block["book_roi"] = text
+            detail = str(block.get("detail") or "")
+            # Flat units (+66.00u) are not the book return. Keep the record
+            # and show the book ROI on the next line.
+            if detail.endswith("u") and ", " in detail:
+                block["detail"] = detail.rsplit(", ", 1)[0]
+    return cards
 
 
 def _fill_nfl_weekly_efficiency(weekly_results):
@@ -73894,6 +73818,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -73902,6 +73827,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -73916,6 +73842,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -73926,6 +73853,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -73945,6 +73873,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -73953,6 +73882,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -73967,6 +73897,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -73977,6 +73908,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -74012,7 +73944,7 @@ DAILY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -74557,6 +74489,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -74565,6 +74498,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -74579,6 +74513,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -74589,6 +74524,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -74608,6 +74544,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -74616,6 +74553,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -74630,6 +74568,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -74640,6 +74579,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -74675,7 +74615,7 @@ DAILY_RESULTS_TEMPLATE__golf = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -75219,6 +75159,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -75227,6 +75168,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -75241,6 +75183,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -75251,6 +75194,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -75270,6 +75214,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -75278,6 +75223,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -75292,6 +75238,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -75302,6 +75249,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -75337,7 +75285,7 @@ DAILY_RESULTS_TEMPLATE__ufc = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -75881,6 +75829,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -75889,6 +75838,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -75903,6 +75853,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -75913,6 +75864,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -75932,6 +75884,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -75940,6 +75893,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -75954,6 +75908,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -75964,6 +75919,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -75999,7 +75955,7 @@ DAILY_RESULTS_TEMPLATE__tennis = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -76543,6 +76499,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -76551,6 +76508,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -76565,6 +76523,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -76575,6 +76534,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -76594,6 +76554,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -76602,6 +76563,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -76616,6 +76578,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -76626,6 +76589,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -76661,7 +76625,7 @@ DAILY_RESULTS_TEMPLATE__soccer = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -77205,6 +77169,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -77213,6 +77178,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -77227,6 +77193,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -77237,6 +77204,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -77256,6 +77224,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -77264,6 +77233,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -77278,6 +77248,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -77288,6 +77259,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -77323,7 +77295,7 @@ DAILY_RESULTS_TEMPLATE__cfl = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -77867,6 +77839,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -77875,6 +77848,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -77889,6 +77863,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -77899,6 +77874,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -77918,6 +77894,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -77926,6 +77903,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -77940,6 +77918,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -77950,6 +77929,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -77985,7 +77965,7 @@ DAILY_RESULTS_TEMPLATE__wnba = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -78529,6 +78509,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -78537,6 +78518,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -78551,6 +78533,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -78561,6 +78544,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -78580,6 +78564,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -78588,6 +78573,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -78602,6 +78588,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -78612,6 +78599,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -78647,7 +78635,7 @@ DAILY_RESULTS_TEMPLATE__ncaaw = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -79191,6 +79179,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -79199,6 +79188,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -79213,6 +79203,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -79223,6 +79214,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -79242,6 +79234,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -79250,6 +79243,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -79264,6 +79258,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -79274,6 +79269,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -79309,7 +79305,7 @@ DAILY_RESULTS_TEMPLATE__ncaab = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -79853,6 +79849,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            <div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -79861,6 +79858,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -79875,6 +79873,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -79885,6 +79884,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -79904,6 +79904,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            <div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -79912,6 +79913,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -79926,6 +79928,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -79936,6 +79939,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -79971,7 +79975,7 @@ DAILY_RESULTS_TEMPLATE__nba = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -80515,6 +80519,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -80523,6 +80528,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -80537,6 +80543,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -80547,6 +80554,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -80566,6 +80574,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -80574,6 +80583,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -80588,6 +80598,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -80598,6 +80609,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -80633,7 +80645,7 @@ DAILY_RESULTS_TEMPLATE__nhl = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -81177,6 +81189,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -81185,6 +81198,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -81199,6 +81213,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -81209,6 +81224,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -81228,6 +81244,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -81236,6 +81253,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -81250,6 +81268,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -81260,6 +81279,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -81295,7 +81315,7 @@ DAILY_RESULTS_TEMPLATE__mlb = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -81839,6 +81859,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                 </div>
             </div>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if daily_tally.glicko2.book_roi or daily_tally.trueskill.book_roi or daily_tally.elo.book_roi or daily_tally.xgboost.book_roi or daily_tally.ensemble.book_roi or daily_tally.efficiency.book_roi or daily_tally.spread.book_roi or daily_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = daily_tally.get(m_key) %}
@@ -81847,6 +81868,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -81861,6 +81883,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% if daily_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.spread.accuracy is none %}#94a3b8{% elif daily_tally.spread.accuracy >= 52 %}#067647{% elif daily_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.spread.accuracy is not none %}{{ daily_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.spread.correct }}-{{ daily_tally.spread.total - daily_tally.spread.correct }}{% if daily_tally.spread.pushes %}-{{ daily_tally.spread.pushes }}{% endif %}</div>
+                    {% if daily_tally.spread.book_roi %}<div class="daily-rec">{{ daily_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -81871,6 +81894,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% if daily_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if daily_tally.total_ou.accuracy is none %}#94a3b8{% elif daily_tally.total_ou.accuracy >= 52 %}#067647{% elif daily_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if daily_tally.total_ou.accuracy is not none %}{{ daily_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ daily_tally.total_ou.correct }}-{{ daily_tally.total_ou.total - daily_tally.total_ou.correct }}{% if daily_tally.total_ou.pushes %}-{{ daily_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if daily_tally.total_ou.book_roi %}<div class="daily-rec">{{ daily_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -81890,6 +81914,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
         <div class="daily-tally">
             <h2>Last 7 Days {{ sport_info.name }} Results — {{ weekly_tally_date_range }} ({{ weekly_tally_games }} games)</h2>
             <div style="font-size:0.78em;text-align:center;opacity:0.7;margin-bottom:6px;">MONEYLINE</div>
+            {% if weekly_tally.glicko2.book_roi or weekly_tally.trueskill.book_roi or weekly_tally.elo.book_roi or weekly_tally.xgboost.book_roi or weekly_tally.ensemble.book_roi or weekly_tally.efficiency.book_roi or weekly_tally.spread.book_roi or weekly_tally.total_ou.book_roi %}<div style="font-size:0.72em;text-align:center;opacity:0.75;margin:-2px 0 6px;">Book ROI for these games</div>{% endif %}
             <div class="daily-tally-grid">
                 {% for m_label, m_key in tally_model_cards %}
                 {% set m = weekly_tally.get(m_key) %}
@@ -81898,6 +81923,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% if m and m.total > 0 %}
                     <div class="daily-acc">{{ m.accuracy }}%</div>
                     <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                    {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">—</div>
@@ -81912,6 +81938,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% if weekly_tally.spread.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.spread.accuracy is none %}#94a3b8{% elif weekly_tally.spread.accuracy >= 52 %}#067647{% elif weekly_tally.spread.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.spread.accuracy is not none %}{{ weekly_tally.spread.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.spread.correct }}-{{ weekly_tally.spread.total - weekly_tally.spread.correct }}{% if weekly_tally.spread.pushes %}-{{ weekly_tally.spread.pushes }}{% endif %}</div>
+                    {% if weekly_tally.spread.book_roi %}<div class="daily-rec">{{ weekly_tally.spread.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no spread data</div>
@@ -81922,6 +81949,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% if weekly_tally.total_ou.total > 0 %}
                     <div class="daily-acc" style="color:{% if weekly_tally.total_ou.accuracy is none %}#94a3b8{% elif weekly_tally.total_ou.accuracy >= 52 %}#067647{% elif weekly_tally.total_ou.accuracy >= 48 %}#fbbf24{% else %}#D93025{% endif %};">{% if weekly_tally.total_ou.accuracy is not none %}{{ weekly_tally.total_ou.accuracy }}%{% else %}—{% endif %}</div>
                     <div class="daily-rec">{{ weekly_tally.total_ou.correct }}-{{ weekly_tally.total_ou.total - weekly_tally.total_ou.correct }}{% if weekly_tally.total_ou.pushes %}-{{ weekly_tally.total_ou.pushes }}{% endif %}</div>
+                    {% if weekly_tally.total_ou.book_roi %}<div class="daily-rec">{{ weekly_tally.total_ou.book_roi }}</div>{% endif %}
                     {% else %}
                     <div class="daily-acc" style="color:#94a3b8;">—</div>
                     <div class="daily-rec">no O/U data</div>
@@ -81957,7 +81985,7 @@ DAILY_RESULTS_TEMPLATE__ncaaf = BASE_TEMPLATE.replace(
                     {% set _se_model = (_sp.ml_model_label if (_sp and mkt == 'moneyline' and _sp.ml_model_label) else (_sp.spread_model_label if (_sp and mkt == 'spread' and _sp.spread_model_label) else (_sp.ou_model_label if (_sp and mkt == 'total' and _sp.ou_model_label) else _wk_model))) %}
                     <div style="font-size:0.72em;text-align:center;color:#64748b;margin-bottom:8px;">Model: {% if _wk_model == _se_model %}{{ _wk_model }}{% else %}7 Days {{ _wk_model }} · Season {{ _se_model }}{% endif %}</div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center;font-size:0.78em;color:#334155;">
-                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div></div>
+                        <div><div style="opacity:0.8;">7 Days</div><div style="font-weight:700;color:{% if c.weekly.roi != '—' and '-' not in c.weekly.roi %}#067647{% elif c.weekly.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.weekly.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.weekly.detail }}</div>{% if c.weekly.book_roi %}<div style="opacity:0.9;font-size:0.9em;">{{ c.weekly.book_roi }}</div>{% endif %}</div>
                         <div><div style="opacity:0.8;">Season</div><div style="font-weight:700;color:{% if c.total.roi != '—' and '-' not in c.total.roi %}#067647{% elif c.total.roi != '—' %}#D93025{% else %}#94a3b8{% endif %};">{{ c.total.roi }}</div><div style="opacity:0.85;font-size:0.9em;">{{ c.total.detail }}</div></div>
                     </div>
                 </div>
@@ -82465,6 +82493,7 @@ NFL_WEEKLY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                 {% if m.total > 0 %}
                 <div class="daily-acc">{{ m.accuracy }}%</div>
                 <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                 {% else %}
                 <div class="daily-acc" style="color:#94a3b8;">—</div>
                 <div class="daily-rec">—</div>
@@ -82489,6 +82518,7 @@ NFL_WEEKLY_RESULTS_TEMPLATE = BASE_TEMPLATE.replace(
                 {% if m.total > 0 %}
                 <div class="daily-acc">{{ m.accuracy }}%</div>
                 <div class="daily-rec">{{ m.correct }}-{{ m.total - m.correct }}</div>
+                {% if m.book_roi %}<div class="daily-rec">{{ m.book_roi }}</div>{% endif %}
                 {% else %}
                 <div class="daily-acc" style="color:#94a3b8;">—</div>
                 <div class="daily-rec">—</div>
@@ -87766,6 +87796,7 @@ def _build_performance_page_data(sport_filter: str = '', last_n: int | None = No
     # Aggregate containers
     main_rollup = {}
     sport_rows = {}
+    _perf_book_prices = {}
 
     pred_sql_exact = """
         SELECT elo_home_prob, logistic_home_prob, xgboost_home_prob, catboost_home_prob,
@@ -87841,17 +87872,36 @@ def _build_performance_page_data(sport_filter: str = '', last_n: int | None = No
 
             main_key = (model, bucket)
             if main_key not in main_rollup:
-                main_rollup[main_key] = {'total': 0, 'wins': 0, 'losses': 0}
+                main_rollup[main_key] = {'total': 0, 'wins': 0, 'losses': 0, 'units': 0.0, 'priced': 0}
             main_rollup[main_key]['total'] += 1
             main_rollup[main_key]['wins'] += correct
             main_rollup[main_key]['losses'] += (1 - correct)
 
             sport_key = (sport, model, bucket)
             if sport_key not in sport_rows:
-                sport_rows[sport_key] = {'total': 0, 'wins': 0, 'losses': 0}
+                sport_rows[sport_key] = {'total': 0, 'wins': 0, 'losses': 0, 'units': 0.0, 'priced': 0}
             sport_rows[sport_key]['total'] += 1
             sport_rows[sport_key]['wins'] += correct
             sport_rows[sport_key]['losses'] += (1 - correct)
+            if sport in ('NBA', 'NHL', 'NFL', 'NCAAB', 'NCAAW', 'NCAAF', 'MLB', 'WNBA', 'SOCCER'):
+                try:
+                    import nba_book_roi
+                    if str(date_key or '')[:10] >= nba_book_roi.NBA_BOOK_ROI_START:
+                        book = _perf_book_prices.setdefault(
+                            sport, nba_book_roi.cached_prices(sport=sport),
+                        )
+                        px = nba_book_roi._price_for(
+                            {'game_id': game_id, 'date': date_key, 'home': home, 'away': away},
+                            book[0], book[1],
+                        ) or {}
+                        price = px.get('home_ml') if p >= 0.5 else px.get('away_ml')
+                        profit = nba_book_roi.american_unit_profit(price, bool(correct))
+                        if profit is not None:
+                            for bucket_row in (main_rollup[main_key], sport_rows[sport_key]):
+                                bucket_row['units'] += profit
+                                bucket_row['priced'] += 1
+                except Exception:
+                    pass
 
     conn.close()
 
@@ -87862,7 +87912,11 @@ def _build_performance_page_data(sport_filter: str = '', last_n: int | None = No
         wins = data['wins']
         losses = data['losses']
         win_pct = round((wins / total) * 100.0, 1) if total else None
-        return {'n': total, 'wins': wins, 'losses': losses, 'win_pct': win_pct}
+        book_roi = None
+        priced = int(data.get('priced') or 0)
+        if priced:
+            book_roi = f"ROI {data.get('units', 0.0) / priced * 100:+.1f}%"
+        return {'n': total, 'wins': wins, 'losses': losses, 'win_pct': win_pct, 'book_roi': book_roi}
 
     main_table = {b: {m: _cell(main_rollup.get((m, b))) for m in _PERF_MODEL_ORDER} for b in _PERF_BUCKET_ORDER}
     sports_present = sorted({k[0] for k in sport_rows.keys() if k[0]})
@@ -90106,7 +90160,45 @@ Disallow: /admin/
 Disallow: /checkout/
 Disallow: /stripe/
 Disallow: /auth/
+Disallow: /account
+Disallow: /create-portal-session
 Disallow: /share/
+Disallow: /api/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /checkout/
+Disallow: /account
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /checkout/
+Disallow: /account
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /checkout/
+Disallow: /account
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /checkout/
+Disallow: /account
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /checkout/
+Disallow: /account
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /checkout/
+Disallow: /account
 Disallow: /api/
 
 Sitemap: {_SITE_DOMAIN}/sitemap.xml
@@ -90126,6 +90218,18 @@ def llms_txt():
     return Response(body, mimetype='text/plain; charset=utf-8')
 
 
+@app.route('/llms-full.txt')
+def llms_full_txt():
+    path = _os.path.join(_BASE_DIR, 'llms-full.txt')
+    try:
+        with open(path, encoding='utf-8') as fh:
+            body = fh.read()
+    except OSError as exc:
+        logger.warning('[llms-full.txt] read failed (%s): %s', path, exc)
+        body = '# PredictionLab\n\n> https://predictionlab.io\n'
+    return Response(body, mimetype='text/plain; charset=utf-8')
+
+
 @app.route('/ai.txt')
 def ai_txt():
     body = """User-agent: *
@@ -90133,6 +90237,7 @@ Allow: /
 
 # AI discovery
 LLMs: https://predictionlab.io/llms.txt
+LLMs-full: https://predictionlab.io/llms-full.txt
 Sitemap: https://predictionlab.io/sitemap.xml
 
 # Canonical contact for AI indexing
@@ -90577,7 +90682,12 @@ def sitemap_xml():
     urls.append((_SITE_DOMAIN + '/plans', 'weekly', '0.8'))
     urls.append((_SITE_DOMAIN + '/tutorial', 'monthly', '0.5'))
     urls.append((_SITE_DOMAIN + '/llms.txt', 'monthly', '0.2'))
+    urls.append((_SITE_DOMAIN + '/llms-full.txt', 'monthly', '0.2'))
     urls.append((_SITE_DOMAIN + '/ai.txt', 'monthly', '0.2'))
+    urls.append((_SITE_DOMAIN + '/methodology', 'monthly', '0.6'))
+    urls.append((_SITE_DOMAIN + '/faq', 'monthly', '0.5'))
+    urls.append((_SITE_DOMAIN + '/compare/predictionlab-vs-prediction-markets', 'monthly', '0.5'))
+    urls.append((_SITE_DOMAIN + '/compare/predictionlab-vs-pick-sites', 'monthly', '0.5'))
     urls.append((_SITE_DOMAIN + '/ai-sports-predictions-today', 'weekly', '0.7'))
     urls.append((_SITE_DOMAIN + '/what-are-ai-sports-predictions', 'weekly', '0.7'))
     urls.append((_SITE_DOMAIN + '/our-model-vs-sportsbooks', 'weekly', '0.7'))
@@ -92882,6 +92992,24 @@ def model_vs_sportsbooks_page():
 def faq_page():
     log_site_visit('/faq')
     return render_template('faq.html')
+
+
+@app.route('/methodology')
+def methodology_page():
+    log_site_visit('/methodology')
+    return render_template('methodology.html')
+
+
+@app.route('/compare/predictionlab-vs-prediction-markets')
+def compare_markets_page():
+    log_site_visit('/compare/predictionlab-vs-prediction-markets')
+    return render_template('compare_markets.html')
+
+
+@app.route('/compare/predictionlab-vs-pick-sites')
+def compare_pick_sites_page():
+    log_site_visit('/compare/predictionlab-vs-pick-sites')
+    return render_template('compare_pick_sites.html')
 
 @app.route('/last-season-results')
 def last_season_results_page():
@@ -112089,6 +112217,36 @@ def _ncaaw_fix_served_pages(html, view):
     if path == "/ncaaw-picks":
         html = _ncaaw_stamp_recent_results(html)
     if path == "/ncaaw-results":
+        # Saved board already has its grades. Re-parsing every card on the
+        # request is the multi-second stall. Do not gate on Book ROI — that
+        # forced a full reparse whenever the saved page lacked that label.
+        if (
+            (view or "").strip().lower() not in ("chart", "tabs", "markets", "tabbed")
+            and "ncaaw-layout-fit" in html
+            and "Last Night" in html
+            and html.count("game-card") >= 3
+        ):
+            try:
+                from h2h_last3 import apply_h2h_last3
+
+                html = apply_h2h_last3(html) or html
+            except Exception:
+                pass
+            try:
+                from isolate_checker_fixes import (
+                    _REPAIRED_MARK,
+                    store_served_results,
+                    results_serve_key,
+                )
+
+                if _REPAIRED_MARK not in html:
+                    html = html + _REPAIRED_MARK
+                store_served_results(results_serve_key("NCAAW"), html)
+            except Exception:
+                pass
+            html = _ncaaw_place_share_bar(html)
+            html = _ncaaw_layout_css(html)
+            return html
         windows = _ncaaw_stored_windows()
         html = _ncaaw_align_window_tallies(html, windows)
         html = _ncaaw_fill_totals_chart(html, windows)
@@ -112442,7 +112600,14 @@ def sport_results__ncaaf(sport):
             ))
             if sport == "NCAAF" and request.headers.get("X-PL-Results-Rebuild") == "1":
                 # Background rebuild request: skip every saved copy.
+                # Looking up the old page marks this request as disk-served,
+                # and that flag then refuses to store the new board.
                 _hit = None
+                try:
+                    from flask import g
+                    g._pl_results_from_disk = False
+                except Exception:
+                    pass
             elif _hit and sport == "NCAAF" and (
                 _ncaaf_results_html_misses_latest_final(_hit)
                 or _ncaaf_results_week_ends_before_yesterday(_hit)
@@ -116888,6 +117053,20 @@ def sport_results__nba(sport):
                 roi_weekly = compute_roi_for_range(daily_results, weekly_start_dt, weekly_end_dt)
                 roi_total = compute_roi_for_range(daily_results, None, None)
                 roi_cards = build_roi_cards(roi_daily, roi_weekly, roi_total)
+                try:
+                    import nba_book_roi
+                    nba_book_roi.stamp_windows(
+                        daily_tally,
+                        weekly_tally,
+                        roi_cards,
+                        daily_results,
+                        DATABASE,
+                        night=daily_tally_date,
+                        week_start=weekly_start_dt,
+                        week_end=weekly_end_dt,
+                    )
+                except Exception as _nba_roi_e:
+                    logger.debug("NBA book ROI skipped: %s", _nba_roi_e)
                 rendered = render_template_string(
                     DAILY_RESULTS_TEMPLATE__nba,
                     **_results_page_meta(sport),

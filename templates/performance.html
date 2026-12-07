@@ -106,7 +106,7 @@
                         <td><div class="perf-stat perf-gray"><div class="perf-win">&mdash;</div></div></td>
                         {% else %}
                             {% set cls = 'perf-red' if cell.win_pct < 52 else ('perf-yellow' if cell.win_pct < 55 else 'perf-green') %}
-                        <td><div class="perf-stat {{ cls }}"><div class="perf-win">{{ cell.win_pct }}%</div><div class="perf-rec">{{ cell.wins }}-{{ cell.losses }}</div><div class="perf-n">Sample Size: {{ cell.n }}</div></div></td>
+                        <td><div class="perf-stat {{ cls }}"><div class="perf-win">{{ cell.win_pct }}%</div><div class="perf-rec">{{ cell.wins }}-{{ cell.losses }}</div><div class="perf-n">Sample Size: {{ cell.n }}</div>{% if cell.book_roi %}<div class="perf-n">{{ cell.book_roi }}</div>{% endif %}</div></td>
                         {% endif %}
                     {% endfor %}
                 </tr>
@@ -146,7 +146,7 @@
                             <td><div class="perf-stat perf-gray"><div class="perf-win">&mdash;</div></div></td>
                             {% else %}
                                 {% set cls = 'perf-red' if cell.win_pct < 52 else ('perf-yellow' if cell.win_pct < 55 else 'perf-green') %}
-                            <td><div class="perf-stat {{ cls }}"><div class="perf-win">{{ cell.win_pct }}%</div><div class="perf-rec">{{ cell.wins }}-{{ cell.losses }}</div><div class="perf-n">Sample Size: {{ cell.n }}</div></div></td>
+                            <td><div class="perf-stat {{ cls }}"><div class="perf-win">{{ cell.win_pct }}%</div><div class="perf-rec">{{ cell.wins }}-{{ cell.losses }}</div><div class="perf-n">Sample Size: {{ cell.n }}</div>{% if cell.book_roi %}<div class="perf-n">{{ cell.book_roi }}</div>{% endif %}</div></td>
                             {% endif %}
                         {% endfor %}
                     </tr>

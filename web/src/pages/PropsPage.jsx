@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getJson } from '../api.js';
 import './SportsProps.css';
-import { filterPropResults, modelPropCounts, modelCounts, matchesPropSide } from '../propsView.js';
+import { filterPropResults, matchesPropSide, publishedPropCounts } from '../propsView.js';
 
 const SPORTS = ['NBA', 'NFL', 'NHL', 'MLB', 'NCAAB', 'NCAAW', 'NCAAF', 'WNBA', 'CFL', 'SOCCER', 'UFC', 'TENNIS', 'GOLF'];
 const nameOf = (code) => code === 'SOCCER' ? 'Soccer' : code;
@@ -58,7 +58,6 @@ export default function PropsPage() {
   const [resultsQuery, setResultsQuery] = useState(null);
   useEffect(() => {
     setVisibleResults(3);
-    setItemsReady(false);
     setResultPropType('all');
   }, [day, resultWindow, league, model, resultSide]);
 
@@ -165,12 +164,14 @@ export default function PropsPage() {
     ...sections.flatMap((section) => (section.items || []).map((row) => row.prop_type)),
     ...(results?.items || []).map((row) => row.prop_type),
   ].filter(Boolean))].sort();
-  // Board counts (top Model table) ignore Prop type — same as pre-d81ec28.
-  // Filtering Assists into this wipe wiped real Win/Loss whenever that market
-  // was still mostly Pending.
+  // The prop-type dropdown filters the model table, the type table, and the cards.
   const boardFiltered = useMemo(
-    () => filterPropResults(results?.items, { model, side: resultSide }),
-    [results, model, resultSide],
+    () => filterPropResults(results?.items, {
+      model,
+      side: resultSide,
+      market: resultPropType === 'all' ? 'all' : resultPropType,
+    }),
+    [results, model, resultSide, resultPropType],
   );
   // Individual cards + prop-type table honor the Prop type dropdown.
   const filtered = useMemo(
@@ -183,54 +184,10 @@ export default function PropsPage() {
     () => [...new Set((results?.items || []).map((row) => row.prop_type).filter(Boolean))].sort(),
     [results],
   );
-  const typeSummaries = useMemo(() => {
-    if (model === '_saved') {
-      const byType = new Map();
-      boardFiltered.forEach((row) => {
-        const key = row.prop_type || 'unknown';
-        const cur = byType.get(key) || {
-          league: row.league, model_id: '_saved', model_name: 'Saved picks', prop_type: key,
-          wins: 0, losses: 0, pushes: 0, pending: 0, decided: 0, win_rate: null,
-        };
-        if (row.result === 'Win' || row.selection_result === 'Win') cur.wins += 1;
-        else if (row.result === 'Loss' || row.selection_result === 'Loss') cur.losses += 1;
-        else if (row.result === 'Push' || row.selection_result === 'Push') cur.pushes += 1;
-        else cur.pending += 1;
-        cur.decided = cur.wins + cur.losses;
-        cur.win_rate = cur.decided ? (100 * cur.wins) / cur.decided : null;
-        byType.set(key, cur);
-      });
-      return [...byType.values()].sort((a, b) => a.prop_type.localeCompare(b.prop_type));
-    }
-    return modelPropCounts(boardFiltered);
-  }, [boardFiltered, model]);
-  const visibleTypeSummaries = useMemo(
-    () => (resultPropType === 'all'
-      ? typeSummaries
-      : typeSummaries.filter((item) => item.prop_type === resultPropType)),
-    [typeSummaries, resultPropType],
+  const publishedByType = useMemo(
+    () => publishedPropCounts(boardFiltered),
+    [boardFiltered],
   );
-  // Prefer API model W-L when present — matches the graded ledger even if a
-  // client-side recount races an incomplete items payload.
-  const modelSummaries = useMemo(() => {
-    const counted = modelCounts(boardFiltered, results?.models);
-    return counted.map((item) => {
-      const api = (results?.models || []).find((row) => row.id === item.id);
-      if (api && !(item.wins || item.losses) && (api.wins || api.losses || api.pushes)) {
-        return {
-          ...item,
-          wins: api.wins || 0,
-          losses: api.losses || 0,
-          pushes: api.pushes || 0,
-          decided: api.decided || ((api.wins || 0) + (api.losses || 0)),
-          win_rate: api.win_rate,
-          captured: (api.decided || 0) + (api.pushes || 0) || item.captured,
-          reason: api.reason || item.reason,
-        };
-      }
-      return item;
-    });
-  }, [boardFiltered, results]);
 
   const firstModelDate = (results?.models || [])
     .filter(item => (model === 'all' ? !item.id.startsWith('pl_') : item.id === model))
@@ -402,7 +359,7 @@ export default function PropsPage() {
             </select></label>
             <label>Model<select aria-label="Prop results model" value={model} onChange={(e) => setModel(e.target.value)}>
               <option value="all">All models</option>
-              {(results?.models || []).filter((item) => item.decided || item.first_recorded_date || item.id === '_saved').map((item) =>
+              {(results?.models || []).filter((item) => item.id !== '_saved' && (item.decided || item.first_recorded_date)).map((item) =>
                 <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>
             <label>Prop type<select
@@ -457,35 +414,25 @@ export default function PropsPage() {
               {' '}began on {firstModelDate}. This date range ends before those records begin; earlier selections cannot be counted as model-specific results.
               {' '}<button type="button" onClick={() => { setDay(firstModelDate); setResultWindow('night'); setResultsQuery({ league, day: firstModelDate, window: 'night', n: Date.now() }); }}>View {firstModelDate} results</button>
             </p>}
-            <div className="pp-hub-table" role="region" aria-label="Results by model" tabIndex={0}><table>
-              <thead><tr><th>Model</th><th>Wins</th><th>Losses</th><th>Pushes</th><th>Win rate</th></tr></thead>
-              <tbody>{modelSummaries.filter((item) => model === 'all' || model === item.id).map((item) =>
-                <tr key={item.id}><th scope="row">{item.name}</th><td>{item.captured ? item.wins : 'N/A'}</td>
-                  <td>{item.captured ? item.losses : 'N/A'}</td><td>{item.captured ? item.pushes : 'N/A'}</td>
-                  <td className={item.win_rate == null ? '' : 'pp-hub-percentage'} title={item.reason}>{item.win_rate == null ? 'N/A' : `${item.win_rate.toFixed(1)}%`}</td></tr>)}</tbody>
-            </table></div>
-            <p className="pp-hub-muted">Each model can have its own saved record for the same prop.</p>
-            <p className="pp-hub-muted">Efficiency applies to game winners, not player props. Earlier PL Projection and PL Count records remain under their original names.</p>
-            <p className="pp-hub-muted">A push means the final stat exactly matched the line. Win rate is wins divided by wins plus losses; pushes are excluded.</p>
-            <h3>Model performance by prop type</h3>
-            <div className="pp-hub-table" role="region" aria-label="Results by model and prop type" tabIndex={0}><table>
-              <thead><tr><th>Model</th>{resultPropType === 'all' && <th>Prop type</th>}<th>Wins</th><th>Losses</th><th>Pushes</th><th>Pending</th><th>Decided</th><th>Win rate</th></tr></thead>
-              <tbody>{visibleTypeSummaries.length === 0 && <tr><td colSpan={resultPropType === 'all' ? 8 : 7}>No model-specific records match these filters. Saved selections are listed below.</td></tr>}
-                {visibleTypeSummaries.map((item) =>
-                <tr key={`${item.league}-${item.model_id}-${item.prop_type}`}><th scope="row">{item.model_name}</th>
-                  {resultPropType === 'all' && <td>{!league && `${item.league} · `}{labelOf(item.prop_type)}</td>}
-                  <td>{item.wins}</td>
-                  <td>{item.losses}</td><td>{item.pushes}</td><td>{item.pending}</td><td>{item.decided}</td>
-                  <td className={item.win_rate == null ? '' : 'pp-hub-percentage'}>{item.win_rate == null ? 'N/A' : `${item.win_rate.toFixed(1)}%`}</td></tr>)}</tbody>
-            </table></div>
+            {!publishedByType.length && <p className="pl-empty">No props match this date and these filters.</p>}
+            {publishedByType.length > 0 && <>
+              <h3>Results by prop type</h3>
+              <p className="pp-hub-muted">These are the props recorded for this date, graded against the final stat. A push means the final stat exactly matched the line. Win rate is wins divided by wins plus losses; pushes are excluded.{publishedByType.some((item) => item.model_name) ? ' When a model recorded its own pick, that model is named on the row.' : ''}</p>
+              <div className="pp-hub-table" role="region" aria-label="Results by prop type" tabIndex={0}><table>
+                <thead><tr><th>Prop type</th>{publishedByType.some((item) => item.model_name) && <th>Model</th>}<th>Wins</th><th>Losses</th><th>Pushes</th><th>Pending</th><th>Decided</th><th>Win rate</th></tr></thead>
+                <tbody>{publishedByType.map((item) =>
+                  <tr key={`${item.model_id || 'recorded'}-${item.prop_type}`}><th scope="row">{labelOf(item.prop_type)}</th>
+                    {publishedByType.some((row) => row.model_name) && <td>{item.model_name}</td>}
+                    <td>{item.wins}</td><td>{item.losses}</td><td>{item.pushes}</td><td>{item.pending}</td><td>{item.decided}</td>
+                    <td className={item.win_rate == null ? '' : 'pp-hub-percentage'}>{item.win_rate == null ? 'N/A' : `${item.win_rate.toFixed(1)}%`}</td></tr>)}</tbody>
+              </table></div>
+            </>}
             <h3>Individual recorded props</h3>
             {!itemsReady && (results.items_deferred || !(results.items || []).length) && (
               <p className="pp-hub-muted">Loading individual recorded props in the background…</p>
             )}
             {itemsReady && !filtered.length && <p className="pl-empty">{model !== 'all'
-              ? (model === '_saved'
-                ? 'No graded saved picks match this date and these filters. Choose All models or clear Prop type / Over-Under.'
-                : `No separate ${results.models.find(item => item.id === model)?.name || 'model'} predictions were recorded for this date and these filters. Select All models to view any older unassigned records.`)
+              ? `No ${results.models.find(item => item.id === model)?.name || 'model'} props were recorded for this date and these filters.`
               : 'No recorded props match this date and these filters.'}</p>}
             {filtered.slice(0, visibleResults).map((row) => <article className="pp-hub-card" key={`${row.league}-${row.id}`}>
               <h4>{row.player_name} · {labelOf(row.prop_type)}</h4>

@@ -435,6 +435,15 @@ def _served_results_are_stale(key: str, html: str) -> bool:
     view = (parts[1] or "").strip().lower()
     if not sport or not html:
         return False
+    # Book ROI line is not a college stale signal — requiring it forced
+    # NCAAB/NCAAW full rebuilds on every hit.
+    if (
+        not view
+        and sport not in ("NCAAB", "NCAAW")
+        and "Last Night" in html
+        and "Book ROI for these games" not in html
+    ):
+        return True
     if view:
         # A saved chart is stale when its Last Night heading is older than the newest final night.
         shown_v = re.search(r"Last Night(?:'s)?(?:[^<0-9]|<[^>]*>){0,120}?(\d{4}-\d{2}-\d{2})", html)
@@ -545,6 +554,12 @@ def lookup_served_results(key: str) -> str:
 def store_served_results(key: str, html: str) -> None:
     if not key or not html or _REPAIRED_MARK not in html or len(html) < 500:
         return
+    if (key or "").split("|")[0].upper() in ("NCAAB", "NCAAW") and "H2H Last 10" in html:
+        try:
+            from h2h_last3 import apply_h2h_last3
+            html = apply_h2h_last3(html)
+        except Exception:
+            pass
     _SERVED[key] = (time.time(), html)
     try:
         _CARDS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -2302,6 +2317,28 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
         pass
     path_l = (path or "").lower()
     sport_u = (sport or "").strip().upper()
+    view_l = (view or "").strip().lower()
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and "results" in path_l
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and html
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+    ):
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            html = apply_h2h_last3(html) or html
+        except Exception:
+            pass
+        if _REPAIRED_MARK not in (html or ""):
+            html = (html or "") + _REPAIRED_MARK
+        try:
+            store_served_results(_request_results_key(sport_u), html)
+        except Exception:
+            pass
+        return html
     if "results" in path_l and _REPAIRED_MARK in (html or ""):
         if sport_u == "NCAAW" and (view or "").strip().lower() == "chart":
             html = ensure_ncaaw_graded_games_chart(html)

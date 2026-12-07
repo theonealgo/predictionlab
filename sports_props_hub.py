@@ -374,14 +374,32 @@ def default_results_day(db_path, league=None):
             pass
         # #endregion
         return chosen
-    dates = result_dates(db_path, league)
-    past = [stamp for stamp in dates if stamp and stamp <= today]
-    if past:
-        return past[0]
+    # Forecast slates with no grade are not a results night. Use the newest
+    # saved pick or grade instead of today's pending board.
+    path = Path(db_path).resolve()
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as conn:
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            dates = []
+            for table, column in (("player_prop_results", "result_date"), ("player_prop_picks", "pick_date")):
+                if table not in tables:
+                    continue
+                sql = f"SELECT MAX({column}) FROM {table} WHERE {column}<=?"
+                params = [today]
+                if league and league in LEAGUES:
+                    sql += " AND league=?"
+                    params.append(league)
+                stamp = conn.execute(sql, params).fetchone()[0]
+                if stamp:
+                    dates.append(stamp)
+            if dates:
+                return max(dates)
+    except Exception:
+        pass
     return yesterday()
 
 
-def read_results(db_path, league=None, day=None, window="night"):
+def read_results(db_path, league=None, day=None, window="night", *, _allow_fallback=True):
     """Read existing tables through mode=ro. Legacy records never become model-specific wins."""
     today = datetime.now(ET).date().isoformat()
     # Future nights are forecast-only Pending — coerce to the latest graded night.
@@ -538,6 +556,8 @@ def read_results(db_path, league=None, day=None, window="night"):
         wins = sum(row["result"] == "Win" for row in selected)
         losses = sum(row["result"] == "Loss" for row in selected)
         pushes = sum(row["result"] == "Push" for row in selected)
+        if not (wins or losses or pushes):
+            continue
         models.append({"id": key, "name": name, "first_recorded_date": recorded_dates.get(key),
                        "wins": wins, "losses": losses, "pushes": pushes,
                        "decided": wins+losses, "win_rate": 100*wins/(wins+losses) if wins+losses else None,
@@ -545,20 +565,19 @@ def read_results(db_path, league=None, day=None, window="night"):
                                   else "Awaiting decided results." if selected else "No separately recorded model results.")})
     graded_rows = [row for row in rows if row.get("result") in {"Win", "Loss", "Push"} and not row.get("model_id")]
     graded = outcome_summary(graded_rows)
-    # Hub model table only counts named-model rows. When graded picks exist without
-    # a model_id, surface them as one "Saved picks" line so Results is not all N/A.
-    if graded["decided"] or graded["pushes"]:
-        models.insert(0, {
-            "id": "_saved",
-            "name": "Saved picks",
-            "first_recorded_date": None,
-            "wins": graded["wins"],
-            "losses": graded["losses"],
-            "pushes": graded["pushes"],
-            "decided": graded["decided"],
-            "win_rate": graded["win_rate"],
-            "reason": "Saved pregame picks graded against the final box score.",
-        })
+    # Rows with no model_id are the published prop. They are not a model.
+    # An empty night (no box score yet) is not a results page. Step back to the
+    # newest graded night on or before the date the visitor asked for.
+    decided = any(row.get("result") in {"Win", "Loss", "Push"} for row in rows)
+    if _allow_fallback and not decided:
+        earlier = _latest_graded_results_day(db_path, league)
+        if earlier and earlier < day:
+            shifted = read_results(db_path, league, earlier, window, _allow_fallback=False)
+            shifted["notice"] = (
+                f"No graded props on {day}. Showing {shifted['result_date']}. "
+                + shifted.get("notice", "")
+            )
+            return shifted
     # Results date picker must not offer future forecast nights (all Pending).
     today = datetime.now(ET).date().isoformat()
     past_dates = [stamp for stamp in result_dates(db_path, league) if stamp and stamp <= today]
@@ -571,4 +590,4 @@ def read_results(db_path, league=None, day=None, window="night"):
                              for key, n in sorted(markets.items())],
             "readonly": True, "records_available": "player_prop_picks" in tables,
             "dates": past_dates,
-            "notice": "Win and loss below are the saved pick against the final stat. Named-model records are separate and only appear when that model saved a pregame pick."}
+            "notice": "Win and loss on each prop are that recorded side against the final stat. A model record appears only when that model recorded its own pregame pick."}

@@ -51,7 +51,7 @@
 }
 
 .pl-blog-scroll {
-  height: 960px;
+  height: 1344px;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
@@ -148,7 +148,7 @@
 }
 
 .pl-blog-copy {
-  padding: 16px;
+  padding: 22px;
 }
 
 .pl-blog-meta {
@@ -163,7 +163,7 @@
 
 .pl-blog-card h3 {
   margin: 0 0 10px;
-  font-size: 19px;
+  font-size: 27px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -176,7 +176,7 @@
 .pl-blog-excerpt {
   margin: 0 0 14px;
   color: #475569;
-  font-size: 14px;
+  font-size: 20px;
   line-height: 1.6;
 }
 
@@ -217,7 +217,7 @@
     height: 380px;
   }
   .pl-blog-scroll {
-    height: 780px;
+    height: 1092px;
     max-height: calc(90svh + 40px);
     padding: 12px;
   }

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}PredictionLab vs pick sites | PredictionLab{% endblock %}
+{% block head_meta %}
+<meta name="description" content="How PredictionLab's graded model record differs from opinion pick sites that do not publish a full pregame log.">
+<link rel="canonical" href="https://predictionlab.io/compare/predictionlab-vs-pick-sites">
+<meta property="og:title" content="PredictionLab vs pick sites">
+<meta property="og:description" content="A graded pregame log and historical ROI, compared with unpublished opinion picks.">
+{% endblock %}
+{% block content %}
+<article class="legal-card" style="max-width:820px;margin:24px auto;padding:8px 18px 28px;">
+    <h1>PredictionLab and pick sites</h1>
+    <p>A pick site can publish a side and a story. PredictionLab saves the forecast before the game and grades that same forecast after the final. The results pages are that log.</p>
+    <table>
+        <thead><tr><th></th><th>PredictionLab</th><th>A typical opinion site</th></tr></thead>
+        <tbody>
+            <tr><td>Before the game</td><td>Model probabilities stored with the matchup</td><td>A written opinion, sometimes with no saved timestamp</td></tr>
+            <tr><td>After the game</td><td>Win, loss, and ROI where a price was stored</td><td>Often a highlight of the wins</td></tr>
+            <tr><td>History</td><td><a href="/historic-results">Season archives</a> and each sport's results page</td><td>Whatever the site still chooses to show</td></tr>
+        </tbody>
+    </table>
+    <p>The archive is the check. If a model had a bad week, the week stays on the page.</p>
+    <p><a href="/methodology">Methodology</a> · <a href="/historic-results">Historic results</a></p>
+</article>
+{% endblock %}

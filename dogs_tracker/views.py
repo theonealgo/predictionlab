@@ -42,23 +42,30 @@ _SPORT_ICON = {
 
 _SYNC_LOCK = threading.Lock()
 _LAST_SYNC = 0.0
+_LAST_SYNC_WINDOW = ("", "")
 _SYNC_EVERY_SEC = 900  # never scan the main DB on every visitor hit
 
 
 def _maybe_sync(*, since: str, until: str, force: bool = False) -> dict:
-    """At most one Dogs scan per 15 minutes — page views must stay cheap."""
-    global _LAST_SYNC
+    """At most one Dogs scan per 15 minutes for the same dates.
+
+    A different From/To is not skipped. The old 2-day scan was leaving a
+    chosen week empty (NCAAF Nov 26–28 never got written).
+    """
+    global _LAST_SYNC, _LAST_SYNC_WINDOW
     now = time.time()
-    if not force and now - _LAST_SYNC < _SYNC_EVERY_SEC:
+    same = _LAST_SYNC_WINDOW == (since, until)
+    if not force and same and now - _LAST_SYNC < _SYNC_EVERY_SEC:
         return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
     with _SYNC_LOCK:
-        if not force and time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
+        if not force and _LAST_SYNC_WINDOW == (since, until) and time.time() - _LAST_SYNC < _SYNC_EVERY_SEC:
             return {"inserted": 0, "settled": 0, "skipped": True, "since": since, "until": until}
         try:
             info = scan.sync(since=since, until=until)
         except Exception as exc:
             info = {"error": str(exc), "inserted": 0, "settled": 0, "since": since, "until": until}
         _LAST_SYNC = time.time()
+        _LAST_SYNC_WINDOW = (since, until)
         return info
 
 
@@ -529,10 +536,8 @@ def dogs_page():
         sync_info = _maybe_sync(since=today_s, until=today_s)
         sport_counts = _today_sport_counts()
     else:
-        sync_info = _maybe_sync(
-            since=(today - timedelta(days=2)).isoformat(),
-            until=today_s,
-        )
+        # The dates on the form are the dates that get written and graded.
+        sync_info = _maybe_sync(since=start, until=end)
     if pruned_future:
         sync_info = dict(sync_info or {})
         sync_info["pruned_future"] = pruned_future

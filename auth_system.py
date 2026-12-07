@@ -5402,117 +5402,65 @@ def plans_page():
         ).replace('{% block content %}{% endblock %}', """
             <div class="plans-wrap">
             <div class="plans-hero">
-                <h1 style="font-size:2em;font-weight:900;color:#0f172a;line-height:1.25;margin-bottom:8px;">AI Sports Betting Pricing Plans for Spreads, Totals and Score Predictions</h1>
-                <div class="plans-hero-logo">Built to Beat the Public &mdash; Not Follow It.</div>
-                <div class="plans-hero-sub">Data-driven spreads, totals, and score projections &mdash; tracked, transparent, and built for real edges.</div>
-                <div class="plans-hero-stats">
-                    <div class="stat-pill">Full Spread &amp; Total Coverage</div>
-                    <div class="stat-pill">Projected Scores for Every Game</div>
-                    <div class="stat-pill">Find Value the Public Misses</div>
-                </div>
-                <div class="plans-hero-stats" style="margin-top:10px;">
-                    <div class="stat-pill">Consistently Updated Models</div>
-                    <div class="stat-pill">Transparent Results &mdash; Always</div>
-                </div>
+                <h1 style="font-size:2em;font-weight:900;color:#0f172a;line-height:1.25;margin-bottom:8px;">Sports Predictions, Model Results &amp; ROI</h1>
+                <div class="plans-hero-sub">Explore model-based moneyline, spread, and total predictions across the sports we cover. Review projected scores, underdog picks, historical results, and model performance in one place.</div>
                 <div class="competitor-bar">
-                    Every pick is tracked. No deletes. No edits. Full transparency.
+                    Every published prediction is tracked. Review past results and historical ROI where price data is available. Past performance does not guarantee future results.
                 </div>
             </div>
-            <p style="text-align:center;font-size:1.12em;color:#334155;margin-bottom:26px;font-weight:700;">Free gets you the winners. Premium gets you the edge.</p>
+            <div class="free-section" style="margin-top:0;margin-bottom:28px;">
+                <p class="free-head">Free access</p>
+                <p class="free-copy">Create a free account to explore moneyline predictions, model win probabilities, and public results across covered sports.</p>
+                <a href="/signup" class="plan-btn plan-btn-secondary" style="max-width:280px;margin:8px auto 0;">Create an account</a>
+            </div>
+            <h2 style="text-align:center;font-size:1.35em;color:#0f172a;margin:0 0 8px;">Premium features</h2>
+            <p style="text-align:center;color:#475569;margin:0 0 14px;">Every paid plan includes the same Premium features.</p>
+            <ul class="plan-features" style="max-width:640px;margin:0 auto 18px;background:#fff;border:1px solid #E0E4E8;border-radius:14px;padding:8px 22px;">
+                <li>Spread and total predictions across covered sports</li>
+                <li>Projected scores for every game</li>
+                <li>Player predictions and projections</li>
+                <li>Dogs page with published underdog predictions</li>
+                <li>Historical results for underdog picks</li>
+                <li>Model statistics and historical ROI</li>
+                <li>Access to the 10-Day Ladder page</li>
+                <li>All sports predictions in one view</li>
+                <li>All sports results</li>
+                <li>Priority support</li>
+                <li>Cancel future renewal anytime</li>
+            </ul>
+            <p style="text-align:center;font-size:0.9em;color:#475569;max-width:720px;margin:0 auto 26px;line-height:1.6;">ROI is historical, based on recorded results and available price data. It is not a guarantee of future performance.</p>
             <div class="plans-grid">
                 <div class="plan-card" id="weekly">
-                    <div class="plan-name">Weekly</div>
-                    <div class="plan-price">$4.99<span>/week</span></div>
-                    <div class="plan-save">Try the edge. No commitment.</div>
-                    <ul class="plan-features">
-                        <li>Every Spread Pick (No Guessing)</li>
-                        <li>Every Total Pick (Our Strongest Edge)</li>
-                        <li>Projected Scores for Every Game</li>
-                        <li>Full Odds Engine (ML, Spread, Total)</li>
-                        <li>Player Props Picks &amp; Projections</li>
-                        <li>The 10-Day Ladder</li>
-                        <li>All Sports Picks</li>
-                        <li>All Sports Results</li>
-                        <li>Model Performance</li>
-                        <li>All Sports Covered</li>
-                        <li>Cancel Anytime</li>
-                    </ul>
-                    <a href="/checkout/weekly" class="plan-btn plan-btn-secondary js-try-week-cta">Try a Week FREE</a>
+                    <div class="plan-name">Weekly Premium</div>
+                    <div class="plan-price">$4.99<span> per week</span></div>
+                    <div class="plan-save">The same Premium access, billed weekly.</div>
+                    <a href="/checkout/weekly" class="plan-btn plan-btn-secondary">Choose Weekly Premium</a>
                 </div>
                 <div class="plan-card">
-                    <div class="plan-name">Monthly</div>
-                    <div class="plan-price">$19.99<span>/month</span></div>
-                    <div class="plan-save">Flexible access. Cancel anytime.</div>
-                    <ul class="plan-features">
-                        <li>Every Spread Pick (No Guessing)</li>
-                        <li>Every Total Pick (Our Strongest Edge)</li>
-                        <li>Projected Scores for Every Game</li>
-                        <li>Full Odds Engine (ML, Spread, Total)</li>
-                        <li>Player Props Picks &amp; Projections</li>
-                        <li>The 10-Day Ladder</li>
-                        <li>All Sports Picks</li>
-                        <li>All Sports Results</li>
-                        <li>Model Performance</li>
-                        <li>All Sports Covered</li>
-                        <li>Priority Support</li>
-                        <li>Cancel Anytime</li>
-                    </ul>
-                    <a href="/checkout/monthly" class="plan-btn plan-btn-secondary">Get Monthly Access</a>
+                    <div class="plan-name">Monthly Premium</div>
+                    <div class="plan-price">$19.99<span> per month</span></div>
+                    <div class="plan-save">The same Premium access, billed monthly.</div>
+                    <a href="/checkout/monthly" class="plan-btn plan-btn-secondary">Choose Monthly Premium</a>
                 </div>
                 <div class="plan-card popular">
-                    <div class="plan-badge">BEST VALUE</div>
-                    <div class="plan-name">Yearly</div>
-                    <div class="plan-price">$149.99<span>/year</span></div>
-                    <div class="plan-save">Only $12.50/month &mdash; lock in the edge all year</div>
-                    <ul class="plan-features">
-                        <li>Every Spread Pick (No Guessing)</li>
-                        <li>Every Total Pick (Our Strongest Edge)</li>
-                        <li>Projected Scores for Every Game</li>
-                        <li>Full Odds Engine (ML, Spread, Total)</li>
-                        <li>Player Props Picks &amp; Projections</li>
-                        <li>The 10-Day Ladder</li>
-                        <li>All Sports Picks</li>
-                        <li>All Sports Results</li>
-                        <li>Model Performance</li>
-                        <li>All Sports Covered</li>
-                        <li>Priority Support</li>
-                        <li>Cancel Anytime</li>
-                    </ul>
-                    <a href="/checkout/yearly" class="plan-btn plan-btn-primary">Get Yearly Access</a>
+                    <div class="plan-badge">Best Value</div>
+                    <div class="plan-name">Yearly Premium</div>
+                    <div class="plan-price">$149.99<span> per year</span></div>
+                    <div class="plan-save">The same Premium access for a year, equivalent to about $12.50 per month. Save $89.89 compared with 12 monthly payments.</div>
+                    <a href="/checkout/yearly" class="plan-btn plan-btn-primary">Choose Yearly Premium</a>
                 </div>
             </div>
-            <p style="text-align:center;font-size:0.88em;color:#475569;margin-top:18px;">Tracked results updated daily. Cancel any plan anytime. <a href="/refund-policy" style="color:#00529B;font-weight:600;text-decoration:none;">Refund policy</a></p>
-            <div style="text-align:center;font-size:0.95em;color:#334155;margin-top:14px;line-height:1.6;">
+            <div style="text-align:center;font-size:0.95em;color:#334155;margin-top:22px;line-height:1.7;">
                 Already subscribed?
                 {% if is_logged_in|default(false) %}
                 <form method="POST" action="/create-portal-session" style="display:inline;margin:0;">
-                    <button type="submit" style="background:none;border:none;padding:0;color:#00529B;font-weight:700;font-size:inherit;cursor:pointer;text-decoration:underline;">Manage Subscription</button>
+                    <button type="submit" style="background:none;border:none;padding:0;color:#00529B;font-weight:700;font-size:inherit;cursor:pointer;text-decoration:underline;">Manage your subscription</button>
                 </form>
-                or
+                {% else %}
+                <a href="{{ stripe_customer_portal_login_url }}" target="_blank" rel="noopener noreferrer" style="color:#00529B;font-weight:700;text-decoration:none;">Manage your subscription</a>
                 {% endif %}
-                <a href="{{ stripe_customer_portal_login_url }}" target="_blank" rel="noopener noreferrer" style="color:#00529B;font-weight:700;text-decoration:none;">Billing portal login</a>
-                (email login — no site account needed)
             </div>
-            <div class="free-section">
-                <p class="free-head">Start Free</p>
-                <p class="free-copy">Start free. Upgrade when you're ready for the full edge.</p>
-                <div class="free-features">
-                    <div class="free-pill">Moneyline Picks</div>
-                    <div class="free-pill">5-Model Win %</div>
-                    <div class="free-pill">Full Results</div>
-                    <div class="free-pill">All Sports Covered</div>
-                </div>
-            </div>
-            <div class="plans-why-premium">
-                <h2 class="plans-why-title">Why upgrade to Premium?</h2>
-                <p class="plans-why-lead">Free picks already show which side our models favor. Premium is for bettors who want the <strong style="color:#0f172a;">full picture</strong>—spreads, totals, and projected scores—so you are not reverse-engineering an edge from a moneyline alone.</p>
-                <ul class="plans-why-list">
-                    <li><strong>Save time:</strong> projected scores and lines in one place for every slate you follow.</li>
-                    <li><strong>See model agreement:</strong> where the stack lines up (or splits) before you put capital at risk.</li>
-                    <li><strong>Same transparency:</strong> the same public grading you trust on free results, applied to every premium market we publish.</li>
-                </ul>
-                <p class="plans-why-foot">Still deciding? Read the <a href="/#faq">homepage FAQ</a>. Ready to try the edge—pick monthly or yearly above. Prefer to look around first? <a href="/signup">Create a free account</a>, then upgrade when you want spreads and totals unlocked.</p>
-            </div>
+            <p style="text-align:center;font-size:0.95em;color:#334155;margin-top:10px;">Prefer to start with a free account? <a href="/signup" style="color:#00529B;font-weight:700;text-decoration:none;">Create an account</a>.</p>
             </div>
         """)
         return render_template_string(plans_content, page='plans')

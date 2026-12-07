@@ -1,0 +1,43 @@
+# PredictionLab — full public description
+
+PredictionLab publishes quantitative sports forecasts. Several models each estimate a win probability from team and match information. When a stored market price exists, results pages also show historical ROI for Last Night and the last 7 days. Season records stay win-loss until the priced sample is longer.
+
+The site is a research and analytics product. It is not a sportsbook and it does not accept wagers.
+
+## Sports
+
+MLB, NBA, NHL, NFL, Soccer, NCAAB, NCAAF, NCAAW, WNBA, CFL, Tennis, UFC, Golf.
+
+## Models
+
+Grinder2, Takedown, Edge, XSharp, Market Consensus, and Efficiency. Soccer treats Edge as market-aware when sportsbook prices are part of that forecast. Efficiency is a strategy readout from the Prediction Lab spread, not a separate 1X2 ensemble.
+
+## Public logs
+
+- Sport results, for example https://predictionlab.io/nba-results and https://predictionlab.io/nhl-results
+- https://predictionlab.io/all-sports-results
+- https://predictionlab.io/historic-results
+- https://predictionlab.io/daily-report
+
+## Calculators
+
+Implied probability and odds conversion, expected value context, market hold, no-vig fair value, closing line value, and the Kelly criterion. Index: https://predictionlab.io/tools
+
+## Pricing
+
+Free accounts can read moneyline predictions, win probabilities, and public results. Premium adds spread and total predictions, projected scores, player projections, the Dogs page, historical underdog results, model ROI, and the 10-day ladder. https://predictionlab.io/plans
+
+## Comparisons and method
+
+- https://predictionlab.io/methodology
+- https://predictionlab.io/compare/predictionlab-vs-prediction-markets
+- https://predictionlab.io/compare/predictionlab-vs-pick-sites
+- https://predictionlab.io/faq
+- https://predictionlab.io/how-our-models-work
+
+## ROI rule
+
+American price of the side the model picked. Win profit is price/100 for a plus price and 100/abs(price) for a minus price. A loss is -1 unit. Ties on a moneyline lose the unit in soccer and the NFL. No draw price is invented. No missing juice is filled in as -110.
+
+Contact: support.predictionlab@gmail.com
+Sitemap: https://predictionlab.io/sitemap.xml

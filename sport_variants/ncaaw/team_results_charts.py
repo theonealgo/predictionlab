@@ -3024,6 +3024,19 @@ def apply_team_results_template(html: str, sport: str, view: str = "") -> str:
     if sport_u not in RESULTS_SLUGS or not html or "<" not in html:
         return html
     view_l = (view or "").strip().lower()
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+        and "H2H Last 10" in html
+    ):
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            return apply_h2h_last3(html) or html
+        except Exception:
+            return html
     html = _inject_toggle(html, sport_u, view_l)
     six_wrong_panel = sport_u in ("NFL", "NCAAF", "CFL") and _six_model_chart_broken(html)
     cfl_needs_inject = False
@@ -3603,6 +3616,7 @@ def _is_fake_h2h(val: str) -> bool:
 
 def _ensure_h2h_attr_first_meeting(html: str) -> str:
     """Cards with no real H2H history show First meeting, not a dash."""
+    return html
 
     def _tag(m: re.Match[str]) -> str:
         tag = m.group(0)
@@ -3687,6 +3701,8 @@ def _fill_game_card_h2h(html: str, sport: str) -> str:
 
 def _fill_blank_h2h_chips(html: str) -> str:
     """Replace leftover dash / 0 H2H faces with First meeting."""
+    # College H2H Last 10 is last-3 finals. Never stamp First meeting.
+    return html
 
     def _sf(m: re.Match[str]) -> str:
         cur = m.group(2)
@@ -3763,6 +3779,19 @@ def _apply_h2h_faces(html: str, sport: str, *, results: bool = False) -> str:
     """Fill H2H Last 10 from meetings; First meeting when there is no history."""
     sport_u = _sport_key(sport)
     if not html or "H2H Last 10" not in html:
+        return html
+    if sport_u in ("NCAAB", "NCAAW"):
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            html = apply_h2h_last3(html) or html
+        except Exception:
+            pass
+        if results:
+            return html
+        html = _inject_consensus_hist_chips(
+            html, sport=sport_u, models=_NCAAF_CONSENSUS_MODELS
+        )
         return html
     meetings = _load_meetings(sport_u) if sport_u in PICKS_H2H_SPORTS else {}
 
@@ -3852,6 +3881,13 @@ def apply_team_picks_h2h(html: str, sport: str) -> str:
         )
     if sport_u == "NHL" and "data-pick-card" in html:
         html = _inject_nhl_consensus_hist_chips(html)
+    elif sport_u in ("NCAAB", "NCAAW") and "data-pick-card" in html:
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            html = apply_h2h_last3(html) or html
+        except Exception:
+            pass
     return html
 
 

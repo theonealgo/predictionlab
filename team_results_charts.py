@@ -3105,6 +3105,23 @@ def apply_team_results_template(html: str, sport: str, view: str = "") -> str:
     if _results_refreshing_stub(html):
         return html
     view_l = (view or "").strip().lower()
+    # NCAAB / NCAAW cards pages are already built and saved. Re-running the
+    # chart inject on every visit walks a multi-megabyte page and is why
+    # those results take long enough to time out. Still fill H2H Last 10
+    # (each team's last 3 finals) — the early return used to leave all — .
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+        and "H2H Last 10" in html
+    ):
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            return apply_h2h_last3(html) or html
+        except Exception:
+            return html
     html = _inject_toggle(html, sport_u, view_l)
     six_wrong_panel = sport_u in ("NFL", "NCAAF", "CFL") and _six_model_chart_broken(html)
     cfl_needs_inject = False
@@ -3783,7 +3800,14 @@ def _fill_game_card_h2h(html: str, sport: str) -> str:
 
 
 def _fill_blank_h2h_chips(html: str) -> str:
-    """Replace leftover dash / 0 H2H faces with First meeting."""
+    """Replace leftover dash / 0 H2H faces with First meeting.
+
+    College (NCAAB/NCAAW) H2H Last 10 is last-3 finals — never First meeting.
+    """
+    if html and ('data-league="NCAAB"' in html or 'data-league="NCAAW"' in html
+                 or 'data-sport="NCAAB"' in html or 'data-sport="NCAAW"' in html
+                 or "NCAA Women's Basketball" in html or "NCAA Basketball Results" in html):
+        return html
 
     def _sf(m: re.Match[str]) -> str:
         cur = m.group(2)
@@ -3861,6 +3885,21 @@ def _apply_h2h_faces(html: str, sport: str, *, results: bool = False) -> str:
     sport_u = _sport_key(sport)
     if not html or "H2H Last 10" not in html:
         return html
+    # College H2H Last 10 = each team's last 3 finals (not meetings). Do not
+    # run meetings fill / "First meeting" — that labeled every card wrong.
+    if sport_u in ("NCAAB", "NCAAW"):
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            html = apply_h2h_last3(html) or html
+        except Exception:
+            pass
+        if results:
+            return html
+        html = _inject_consensus_hist_chips(
+            html, sport=sport_u, models=_NCAAF_CONSENSUS_MODELS
+        )
+        return html
     meetings = _load_meetings(sport_u) if sport_u in PICKS_H2H_SPORTS else {}
 
     def _card_repl(m: re.Match[str]) -> str:
@@ -3906,10 +3945,6 @@ def _apply_h2h_faces(html: str, sport: str, *, results: bool = False) -> str:
         html = _inject_nhl_consensus_hist_chips(html)
     elif sport_u == "WNBA":
         html = _inject_wnba_consensus_hist_chips(html)
-    elif sport_u in ("NCAAB", "NCAAW"):
-        html = _inject_consensus_hist_chips(html, sport=sport_u, models=_NCAAF_CONSENSUS_MODELS)
-        # PL vs Books face chips are filled elsewhere for college; the NHL
-        # helper hardcodes NHL finals and must not run here.
     else:
         html = _inject_face_h2h_chips(html)
         html = _sync_h2h_face_chips(html)
@@ -3965,6 +4000,13 @@ def apply_team_picks_h2h(html: str, sport: str) -> str:
             html = _inject_consensus_hist_chips(
                 html, sport=sport_u, models=_NCAAF_CONSENSUS_MODELS
             )
+        # Meetings sync above writes "First meeting"; last-3 is the college rule.
+        try:
+            from h2h_last3 import apply_h2h_last3
+
+            html = apply_h2h_last3(html) or html
+        except Exception:
+            pass
     return html
 
 

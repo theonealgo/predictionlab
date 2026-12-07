@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}PredictionLab vs prediction markets | PredictionLab{% endblock %}
+{% block head_meta %}
+<meta name="description" content="How PredictionLab's published model forecasts and historical ROI differ from crowd-traded event contracts.">
+<link rel="canonical" href="https://predictionlab.io/compare/predictionlab-vs-prediction-markets">
+<meta property="og:title" content="PredictionLab vs prediction markets">
+<meta property="og:description" content="Published model forecasts and historical ROI, compared with crowd-traded event contracts.">
+{% endblock %}
+{% block content %}
+<article class="legal-card" style="max-width:820px;margin:24px auto;padding:8px 18px 28px;">
+    <h1>PredictionLab and prediction markets</h1>
+    <p>PredictionLab publishes a forecast before the game and then prints the grade. A prediction market such as Kalshi or Polymarket is a place where people trade a contract on an event. Those are different products.</p>
+    <table>
+        <thead><tr><th>Question</th><th>PredictionLab</th><th>Event-contract markets</th></tr></thead>
+        <tbody>
+            <tr><td>What you see</td><td>A model probability and, when a price was stored, historical ROI</td><td>A contract price set by traders</td></tr>
+            <tr><td>Who is speaking</td><td>The published models</td><td>Whoever is trading that contract</td></tr>
+            <tr><td>Record</td><td>Every saved pregame forecast is graded on the results pages</td><td>The price moves until the event resolves</td></tr>
+        </tbody>
+    </table>
+    <h2>Why the record is separate</h2>
+    <p>A contract price can be a useful signal. It is not the same number as a model's win probability, and buying a contract is not what these pages do. PredictionLab does not take wagers. The ROI line is the past result of the side the model named, at the stored price, for the games that had one.</p>
+    <p><a href="/methodology">Methodology</a> · <a href="/compare/predictionlab-vs-pick-sites">Compared with pick sites</a></p>
+</article>
+{% endblock %}

@@ -534,6 +534,9 @@ def _served_results_are_stale(key: str, html: str) -> bool:
     view = (parts[1] or "").strip().lower()
     if not sport or not html:
         return False
+    # A current slate with no book-ROI line was saved before that line existed.
+    if not view and "Last Night" in html and "Book ROI for these games" not in html:
+        return True
     if view:
         # A saved chart is stale when its Last Night heading is older than the newest final night.
         shown_v = re.search(r"Last Night(?:'s)?(?:[^<0-9]|<[^>]*>){0,120}?(\d{4}-\d{2}-\d{2})", html)

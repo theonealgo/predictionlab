@@ -125,15 +125,8 @@ def latest_results_date(original_db, league=None, before=None):
             ).fetchone()[0]
             if settled:
                 return settled
-        day = conn.execute(
-            "SELECT MAX(pick_date) FROM forecasts WHERE pick_date<=?"
-            + (" AND league=?" if league else ""),
-            params,
-        ).fetchone()[0]
-        if day:
-            return day
-        # Do NOT return a future-only forecast night here. Results callers treat
-        # this as the default board date; a future slate is all Pending / N/A.
+        # An unsettled forecast night is all Pending. Results must not open
+        # on that night, or every model shows N/A.
         return None
 
 

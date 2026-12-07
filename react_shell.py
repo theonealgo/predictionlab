@@ -90,16 +90,15 @@ _OTHER_PAGES = {
                                     "Today's AI sports projections from Prediction Lab."),
     '/ai-sports-projections-today': ('AI Projections Today | Prediction Lab',
                                     "Today's AI sports projections from Prediction Lab."),
-    '/tools': ('Sports Betting Calculators & Tools | PredictionLab',
-               'Free sports betting calculators: odds conversion, parlays, hold, no-vig fair odds, '
-               'CLV, and Kelly criterion — built for PredictionLab.'),
+    '/tools': ('Quantitative Sports Analytics Calculators | PredictionLab',
+               'Free calculators for implied probability, expected value, market hold, no-vig fair value, '
+               'closing line value, and the Kelly criterion.'),
 }
 
 _TOOL_PAGES = {
     '/tools/odds-conversion-calculator': (
-        'Odds Conversion Calculator — American, Decimal, Fractional | PredictionLab',
-        'Free odds conversion calculator: convert American, decimal, and fractional odds to '
-        'implied probability, plus payout and profit from a stake.',
+        'Free Implied Probability Calculator | Quantitative Sports Analytics',
+        'Convert American, decimal, and fractional prices to implied probability.',
     ),
     '/tools/parlay-calculator': (
         'Parlay Calculator — Combined Odds, Payout & Profit | PredictionLab',
@@ -108,13 +107,11 @@ _TOOL_PAGES = {
     ),
     '/tools/hold-calculator': (
         'Hold Calculator — Sportsbook Overround & Vig | PredictionLab',
-        'Free sportsbook hold calculator: enter both sides (or 1X2), see implied probabilities, '
-        'market overround, and hold percentage.',
+        'Enter both sides, or a three-way price, and see implied probability, overround, and hold.',
     ),
     '/tools/no-vig-calculator': (
         'No-Vig Fair Odds Calculator | PredictionLab',
-        'Free no-vig calculator: remove sportsbook margin from two-way or three-way markets to get '
-        'fair probabilities and fair American/decimal odds.',
+        'Remove the margin from a two-way or three-way price to see fair probabilities.',
     ),
     '/tools/clv-calculator': (
         'CLV Calculator — Closing Line Value | PredictionLab',
@@ -315,13 +312,23 @@ class ReactShell:
         if not shell:
             return self.wsgi_app(environ, start_response)
         title, description = meta
+        schema = ""
+        clean = path.rstrip("/") or "/"
+        if clean in ("/", "/tools") or clean.startswith("/tools/"):
+            try:
+                from seo_schema import software_application
+                schema = "\n    " + software_application()
+            except Exception:
+                schema = ""
         head = (
             f'<title>{_esc(title)}</title>\n'
             f'    <meta name="description" content="{_esc(description)}" />\n'
             f'    <link rel="canonical" href="{CANONICAL}{_esc(path.rstrip("/") or "/")}" />\n'
             f'    <meta property="og:title" content="{_esc(title)}" />\n'
             f'    <meta property="og:description" content="{_esc(description)}" />\n'
+            f'    <meta property="og:type" content="website" />\n'
             f'    <meta property="og:url" content="{CANONICAL}{_esc(path.rstrip("/") or "/")}" />'
+            f'{schema}'
         )
         html = re.sub(r'<title>.*?</title>', head, shell, count=1, flags=re.S)
         if path.rstrip('/') == '/blog':

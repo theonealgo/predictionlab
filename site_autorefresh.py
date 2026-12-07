@@ -548,6 +548,45 @@ def _rebuild_nhl_if_flagged(app) -> None:
         logger.info(f"[autorefresh] NHL flagged rebuild: {done} page(s)")
 
 
+# Saved results pages stay on disk across a code reload. These sports have
+# stored market odds, so a cards page that still has no book-ROI line was
+# built before that line existed.
+_BOOK_ROI_SPORTS = ("NHL", "NFL", "NCAAF", "NCAAB", "NCAAW", "SOCCER", "NBA")
+
+
+def _book_roi_html(sport: str) -> str:
+    paths = []
+    if sport == "NHL":
+        paths.append(_CACHE / "nhl_results_page.html")
+    paths.append(_served_file(sport, "", ""))
+    chunks = []
+    for path in paths:
+        try:
+            chunks.append(path.read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            continue
+    return "\n".join(chunks)
+
+
+def _rebuild_missing_book_roi(app, state: dict) -> None:
+    """Rebuild one saved cards page per cycle until its board shows book ROI."""
+    tries = state.setdefault("book_roi_tries", {})
+    for sport in _BOOK_ROI_SPORTS:
+        if int(tries.get(sport) or 0) >= 2:
+            continue
+        text = _book_roi_html(sport)
+        if "Last Night" not in text or "Book ROI for these games" in text:
+            continue
+        tries[sport] = int(tries.get(sport) or 0) + 1
+        _save_state(state)
+        logger.info(f"[autorefresh] book ROI missing on {sport} results; rebuilding cards")
+        try:
+            _rebuild_page(app, sport, "", "")
+        except Exception as exc:
+            logger.warning(f"[autorefresh] book ROI rebuild {sport} failed: {exc}")
+        return
+
+
 def _cycle(app, db: str, sync_fns: dict, state: dict) -> None:
     now = time.time()
     # Cache wipe: score-sync every missing sport before rebuilding empty pages.
@@ -558,6 +597,10 @@ def _cycle(app, db: str, sync_fns: dict, state: dict) -> None:
         _rebuild_nhl_if_flagged(app)
     except Exception as exc:
         logger.warning(f"[autorefresh] NHL flagged rebuild failed: {exc}")
+    try:
+        _rebuild_missing_book_roi(app, state)
+    except Exception as exc:
+        logger.warning(f"[autorefresh] book ROI rebuild failed: {exc}")
     try:
         _sync_cfl(app, state)
     except Exception as exc:

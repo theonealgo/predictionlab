@@ -1031,6 +1031,13 @@ def _build_cards(slug, tier, app, host, cookie, offset=0, limit=None):
                 ) or html
             except Exception:
                 pass
+        # College H2H Last 10 = each team's last 3 finals (details only).
+        if sport in ('NCAAB', 'NCAAW') and 'H2H Last 10' in html:
+            try:
+                from h2h_last3 import apply_h2h_last3
+                html = apply_h2h_last3(html) or html
+            except Exception:
+                pass
     elif sport == 'TENNIS' and 'data-pick-card' in html:
         # Same finals-backed history as tennis_live — without this, web_cards
         # rebuilds keep baking Unanimous: 0-0 when served_TENNIS_.html is empty.
@@ -1195,6 +1202,18 @@ def _saved_cards(slug, tier):
             payload = _read_cards_file(candidate)
             if not _usable_cards(payload):
                 continue
+            sport = _sport_for(slug)
+            if sport in ('NCAAB', 'NCAAW'):
+                restamped = _restamp_college_h2h_on_payload(payload, sport)
+                if restamped is not payload:
+                    payload = restamped
+                    try:
+                        blob = gzip.compress(json.dumps(payload).encode(), compresslevel=5)
+                        tmp = candidate.with_suffix('.tmp')
+                        tmp.write_bytes(blob)
+                        tmp.replace(candidate)
+                    except OSError:
+                        pass
             # Stamp with the file mtime so an external rebuild (newer mtime) always
             # replaces memory. Do not stamp with time.time() — that blocked disk updates.
             try:
@@ -1207,6 +1226,39 @@ def _saved_cards(slug, tier):
     except (OSError, ValueError, TypeError):
         return None
     return None
+
+
+def _restamp_college_h2h_on_payload(payload, sport):
+    """NCAAB/NCAAW H2H Last 10 = each team's last 3 finals, never First meeting."""
+    if sport not in ('NCAAB', 'NCAAW') or not isinstance(payload, dict):
+        return payload
+    cards = payload.get('cards') or []
+    if not cards:
+        return payload
+    htmls = [(c.get('html') or '') if isinstance(c, dict) else '' for c in cards]
+    blob = '<!--PLH2H-->'.join(htmls)
+    if 'H2H Last 10' not in blob:
+        return payload
+    if 'First meeting' not in blob:
+        return payload
+    try:
+        from h2h_last3 import apply_h2h_last3
+        new_blob = apply_h2h_last3(blob) or blob
+    except Exception:
+        return payload
+    if new_blob == blob:
+        return payload
+    parts = new_blob.split('<!--PLH2H-->')
+    if len(parts) != len(cards):
+        return payload
+    out = []
+    changed = False
+    for card, html in zip(cards, parts):
+        if isinstance(card, dict) and html != (card.get('html') or ''):
+            changed = True
+            card = dict(card, html=html)
+        out.append(card)
+    return dict(payload, cards=out) if changed else payload
 
 
 def _consensus_chip_val(html: str) -> str:
@@ -1244,6 +1296,11 @@ def _consensus_chip_needs_restamp(val: str, sport: str) -> bool:
     # Already patterned with a real W-L — leave alone.
     if 'Season ·' in v or ' · ' in v:
         return False
+    # "5/6 all but Efficiency (0-0)" is an empty stub. The old check only
+    # matched ": 0-0" or a value ending in 0-0, so the parenthesis form
+    # stayed 0-0 after a real season record existed.
+    if re.search(r'\(0-0(?:-\d+)?\)\s*$', v):
+        return True
     if ': 0-0' in v or 'Unanimous: 0-0' in v or v.endswith('0-0'):
         return True
     return False

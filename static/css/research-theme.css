@@ -321,8 +321,8 @@ body.research-site .srch-filter.active { background: var(--pl-neon); color: var(
 body.research-site .layout-main {
     width: min(100% - 48px, 1280px);
     max-width: none;
-    min-height: 58vh;
-    margin: 42px auto 70px;
+    min-height: 0;
+    margin: 42px auto 0;
     padding: clamp(24px, 4vw, 54px);
     border: 1px solid var(--pl-line);
     border-radius: 0;
@@ -332,8 +332,8 @@ body.research-site .layout-main {
 body.research-site > .container {
     width: min(100% - 48px, 1280px);
     max-width: none;
-    min-height: 58vh;
-    margin: 42px auto 70px;
+    min-height: 0;
+    margin: 42px auto 0;
     padding: clamp(24px, 4vw, 54px);
     border: 1px solid var(--pl-line);
     border-radius: 0;

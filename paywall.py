@@ -256,7 +256,10 @@ _PUBLIC_API = frozenset({
     "/dogs/api/selections",
 })
 _PUBLIC_PAGES = frozenset({
-    "/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml", "/llms.txt", "/ai.txt",
+    "/", "/healthz", "/favicon.ico", "/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt", "/ai.txt",
+    "/methodology",
+    "/compare/predictionlab-vs-prediction-markets",
+    "/compare/predictionlab-vs-pick-sites",
     "/plans", "/login", "/signup", "/logout", "/account", "/tutorial", "/faq",
     "/contact", "/privacy", "/terms", "/refund-policy", "/responsible-gaming",
     "/affiliate", "/affiliate-program", "/creator-partnership", "/donate",

@@ -587,6 +587,21 @@ def _serve_results_html(key: str, html: str) -> str:
     return _fill_stored_model_values(html)
 
 
+def _saved_missing_book_roi(key: str, html: str) -> bool:
+    """Cards page saved before the book-ROI line. Chart pages stay as saved.
+
+    College (NCAAB/NCAAW) is excluded: requiring Book ROI there invalidated the
+    multi-megabyte saved page on every hit and forced a full rebuild (timeouts).
+    """
+    parts = (key or "").split("|")
+    sport = (parts[0] if parts else "").upper()
+    view = (parts[1] if len(parts) > 1 else "").strip().lower()
+    if view or sport not in ("NFL", "NCAAF", "NHL", "SOCCER", "NBA"):
+        return False
+    text = html or ""
+    return "Last Night" in text and "Book ROI for these games" not in text
+
+
 def lookup_served_results(key: str) -> str:
     """Finished results HTML. Memory first, then the last repaired page on disk."""
     if results_refresh_forced():
@@ -594,6 +609,8 @@ def lookup_served_results(key: str) -> str:
     now = time.time()
     hit = _SERVED.get(key)
     if hit and now - hit[0] < _SERVED_TTL and _served_results_usable(hit[1]):
+        if _saved_missing_book_roi(key, hit[1]):
+            return ""
         _mark_served_from_disk()
         return _serve_results_html(key, hit[1])
     if hit and not _served_results_usable(hit[1]):
@@ -604,6 +621,8 @@ def lookup_served_results(key: str) -> str:
             text = path.read_text(encoding="utf-8")
             age = now - path.stat().st_mtime
             if _served_results_usable(text):
+                if _saved_missing_book_roi(key, text):
+                    return ""
                 _SERVED[key] = (now, text)
                 _mark_served_from_disk()
                 if age >= _SERVED_REFRESH_AFTER:
@@ -643,18 +662,38 @@ def _served_from_disk() -> bool:
         return False
 
 
-def store_served_results(key: str, html: str) -> None:
+def _fill_college_h2h_last3(html: str, sport: str) -> str:
+    """NCAAB/NCAAW H2H Last 10 = each team's last 3 finals (not meetings)."""
+    sport_u = (sport or "").strip().upper()
+    if sport_u not in ("NCAAB", "NCAAW") or not html or "H2H Last 10" not in html:
+        return html
+    try:
+        from h2h_last3 import apply_h2h_last3
+
+        return apply_h2h_last3(html) or html
+    except Exception:
+        return html
+
+
+def store_served_results(key: str, html: str) -> str:
+    """Save repaired results HTML. Returns html (college H2H may be filled)."""
     if not key or not html or not _served_results_usable(html):
-        return
+        return html or ""
+    sport = (key or "").split("|")[0].upper()
+    before = html
+    html = _fill_college_h2h_last3(html, sport)
+    filled_h2h = html is not before and html != before
     # Re-saving the copy that was just read resets its age, so it never refreshes.
-    if _served_from_disk() and not results_refresh_forced():
-        return
+    # Exception: college pages that still had blank/First-meeting H2H — persist once.
+    if _served_from_disk() and not results_refresh_forced() and not filled_h2h:
+        return html
     _SERVED[key] = (time.time(), html)
     try:
         _CARDS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         _served_path(key).write_text(html, encoding="utf-8")
     except Exception:
         pass
+    return html
 
 
 def _cards_html_for_align(sport: str, fallback: str = "") -> str:
@@ -3240,19 +3279,48 @@ def align_consensus_last_night_from_cards(
         end = start + 8000
     block = html[start:end]
 
-    def _wl(grades: list[str] | None, with_pct: bool) -> str:
+    nba_roi = (sport or "").strip().upper() == "NBA"
+
+    def _book_roi(rows: list[dict] | None) -> str:
+        if not nba_roi or not rows:
+            return ""
+        bets = []
+        for g in rows:
+            if g.get("grade") not in ("WIN", "LOSS"):
+                continue
+            if str(g.get("date") or "")[:10] < "2026-11-23":
+                continue
+            side = g.get("side")
+            if side not in ("home", "away"):
+                continue
+            bets.append((
+                g.get("game_id"), side, g.get("grade") == "WIN",
+                g.get("date"), g.get("home"), g.get("away"),
+            ))
+        if not bets:
+            return ""
+        try:
+            import nba_book_roi
+            label, _n, _missed = nba_book_roi.label_for_bets(bets)
+            return label or ""
+        except Exception:
+            return ""
+
+    def _wl(grades: list[str] | None, with_pct: bool, roi: str = "") -> str:
         w = sum(1 for g in grades or [] if g == "WIN")
         l = sum(1 for g in grades or [] if g == "LOSS")
         p = sum(1 for g in grades or [] if g == "PUSH")
         total = w + l
+        extra = f"<div class='cons-roi'>{roi}</div>" if roi else ""
         if total == 0 or not with_pct:
-            return f"{w}-{l}" + (f"-{p}" if p else "")
+            return f"{w}-{l}" + (f"-{p}" if p else "") + extra
         pct = round(100 * w / total)
         color = "#067647" if pct >= 50 else "#b42318"
         return (
             f"{w}-{l}" + (f"-{p}" if p else "") + f" <span style='color:{color};font-weight:700'>({pct}%)</span>"
             f"<div class='cons-bar' aria-hidden='true'>"
             f"<i style='width:{pct}%;background:{color}'></i></div>"
+            f"{extra}"
         )
 
     def _is_dash(raw: str) -> bool:
@@ -3283,10 +3351,12 @@ def align_consensus_last_night_from_cards(
         elif same_wl and p30_n <= night_n:
             # Cards alone cannot widen Past 30 — leave for DB reinject.
             past30 = past30
+        night_rows = [g for g in ln_games if _norm_cons_label(g["label"]) == key]
+        week_rows = [g for g in p7_games if _norm_cons_label(g["label"]) == key]
         return (
             f'<td class="bucket">{label}</td>'
-            f"<td>{_wl(expected.get(key), True)}</td>"
-            f"<td>{_wl(expected_p7.get(key), True)}</td>"
+            f"<td>{_wl(expected.get(key), True, _book_roi(night_rows))}</td>"
+            f"<td>{_wl(expected_p7.get(key), True, _book_roi(week_rows))}</td>"
             f"<td>{past30}</td>"
         )
 
@@ -3305,10 +3375,12 @@ def align_consensus_last_night_from_cards(
         if key in have:
             continue
         have.add(key)
+        night_rows = [g for g in ln_games if _norm_cons_label(g["label"]) == key]
+        week_rows = [g for g in p7_games if _norm_cons_label(g["label"]) == key]
         extra.append(
             f'<tr><td class="bucket">{pretty.get(key, key)}</td>'
-            f"<td>{_wl(expected.get(key), False)}</td>"
-            f"<td>{_wl(expected_p7.get(key), True)}</td>"
+            f"<td>{_wl(expected.get(key), False, _book_roi(night_rows))}</td>"
+            f"<td>{_wl(expected_p7.get(key), True, _book_roi(week_rows))}</td>"
             f"<td>{_wl(expected_p30.get(key), True)}</td></tr>"
         )
     if extra:
@@ -3518,6 +3590,8 @@ def repair_results_html(html: str, sport: str, view: str = "") -> str:
                     html = ensure_sou_compare(html, view_l)
                 except Exception:
                     pass
+        if not is_chart:
+            html = _fill_college_h2h_last3(html, sport_u)
         return html
     if not is_chart and sport_u not in {"TENNIS", "UFC", "GOLF"}:
         # Grade the marks against the posted score first, so every table built
@@ -3611,6 +3685,8 @@ def repair_results_html(html: str, sport: str, view: str = "") -> str:
             pass
     if _REPAIRED_MARK not in html:
         html += _REPAIRED_MARK
+    if not is_chart:
+        html = _fill_college_h2h_last3(html, sport_u)
     return html
 
 
@@ -4253,6 +4329,8 @@ def repair_picks_html(html: str, sport: str) -> str:
             html = apply_team_picks_h2h(html, sport_u) or html
         except Exception:
             pass
+    # Meetings-based fill turns college last-3 lines into "First meeting"; restore.
+    html = _fill_college_h2h_last3(html, sport_u)
     html = unwrap_pc_name_sides(html)
     html = shorten_pc_side_labels(html)
     html = ensure_two_card_row(html)
@@ -4395,6 +4473,25 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
     path_l = (path or "").lower()
     sport_u = (sport or "").strip().upper()
     view_l = (view or "").strip().lower()
+    if (
+        sport_u in ("NCAAB", "NCAAW")
+        and "results" in path_l
+        and view_l not in ("chart", "tabs", "markets", "tabbed")
+        and html
+        and "Last Night" in html
+        and html.count("game-card") >= 3
+    ):
+        # Speed skip for full template repair — still fill college H2H Last 10.
+        # Stamp the repaired mark so store_served_results will keep the page
+        # (without it, NCAAW never persisted and every hit rebuilt ~50s).
+        if _REPAIRED_MARK not in html:
+            html = html + _REPAIRED_MARK
+        html = _fill_college_h2h_last3(html, sport_u)
+        try:
+            html = store_served_results(_request_results_key(sport_u), html) or html
+        except Exception:
+            pass
+        return html
     # Never stamp / re-save the NHL (or any sport) refreshing stub.
     if "results" in path_l and not _served_results_usable(html or "") and (
         "results are refreshing" in (html or "").lower()
@@ -4410,7 +4507,7 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
         # and SOU compare all run on the repaired-mark branch now.
         html = repair_results_html(html, sport_u, view_l)
         try:
-            store_served_results(_request_results_key(sport_u), html)
+            html = store_served_results(_request_results_key(sport_u), html) or html
         except Exception:
             pass
         return html
@@ -4431,7 +4528,7 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
     if "results" in path_l:
         html = repair_results_html(html, sport_u, view)
         try:
-            store_served_results(_request_results_key(sport_u), html)
+            html = store_served_results(_request_results_key(sport_u), html) or html
         except Exception:
             pass
         return html

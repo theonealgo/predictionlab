@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Methodology | PredictionLab{% endblock %}
+{% block head_meta %}
+<meta name="description" content="How PredictionLab grades forecasts, counts historical ROI, and compares its models with the market.">
+<link rel="canonical" href="https://predictionlab.io/methodology">
+<meta property="og:title" content="Methodology | PredictionLab">
+<meta property="og:description" content="How PredictionLab grades forecasts, counts historical ROI, and compares its models with the market.">
+<meta property="og:type" content="article">
+{% endblock %}
+{% block content %}
+<article class="legal-card" style="max-width:820px;margin:24px auto;padding:8px 18px 28px;">
+    <h1>Methodology</h1>
+    <p>PredictionLab publishes machine-learning forecasts and then grades them in public. A forecast is a probability, not a promise. The record on each results page is the count of those graded forecasts.</p>
+    <h2>What gets graded</h2>
+    <p>Each model names a side before the game. After the final score, that side is right or wrong. Moneyline, spread, and total are graded separately. A 50 percent pick'em is not treated as a priced wager in the ROI sample.</p>
+    <h2>Historical ROI</h2>
+    <p>Where a stored market price exists, Last Night and the last 7 days also show ROI. The price is the American price of the side the model picked. A win pays that price. A loss costs one unit. Games before 2026-11-23, games with no stored price, and estimated prices are left out. Season and 30-day boards stay win-loss until the priced sample is longer.</p>
+    <p>ROI is a description of past graded forecasts. It is not a forecast of future profit.</p>
+    <h2>Model versus the market</h2>
+    <p>The market favorite is the side with the shorter stored American price. The Prediction Lab favorite is the side with the higher model probability. The results page counts how often those two sides match, and the ROI of each group over Last Night and the last 7 days when prices exist.</p>
+    <h2>Sample size</h2>
+    <p>A single night can be a handful of games. A 90 percent ROI on a few totals is not the same evidence as a 50-game moneyline sample. The page shows the win-loss count beside the ROI so the sample is visible.</p>
+    <h2>The performance ladder</h2>
+    <p>The ladder is a separate record of published forecast types that have cleared a recent hit-rate bar. It is not a bankroll and it does not change the model probabilities on the sport pages.</p>
+    <p><a href="/faq">FAQ</a> · <a href="/historic-results">Historic results</a> · <a href="/plans">Pricing</a></p>
+</article>
+{% endblock %}

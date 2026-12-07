@@ -1278,6 +1278,7 @@ def _consensus_record_cell(
     *,
     bar: bool = False,
     empty: str = "—",
+    roi: str = "",
 ) -> str:
     w, l, p, pct = _consensus_wl(items)
     if w + l == 0 and p == 0:
@@ -1287,13 +1288,83 @@ def _consensus_record_cell(
         return rec
     color = "#067647" if pct >= 55 else ("#ca8a04" if pct >= 50 else "#D93025")
     body = f"{rec} <span style='color:{color};font-weight:700'>({pct:.0f}%)</span>"
+    extra = f"<div class='cons-roi'>{roi}</div>" if roi else ""
     if not bar:
-        return body
+        return body + extra
     width = max(4, min(100, int(round(pct))))
     return (
         f"{body}"
         f"<div class='cons-bar' aria-hidden='true'><i style='width:{width}%;background:{color}'></i></div>"
+        f"{extra}"
     )
+
+
+def _nba_rows_for_roi(items: list[dict[str, Any]], kind: str) -> list[tuple]:
+    """NBA bets for one table row. Other sports never call this."""
+    rows = []
+    for a in items:
+        day = str(a.get("game_date") or "")[:10]
+        if day < "2026-11-23":
+            continue
+        if kind == "majority":
+            side, grade = a.get("majority_side"), a.get("grade")
+        else:
+            book_side, pl_side = a.get("book_side"), a.get("pl_side")
+            book_grade, pl_grade = a.get("book_grade"), a.get("pl_grade")
+            side = grade = None
+            if kind == "books":
+                side, grade = book_side, book_grade
+            elif book_side in ("HOME", "AWAY") and pl_side in ("HOME", "AWAY"):
+                if kind == "agree" and book_side == pl_side:
+                    side, grade = book_side, book_grade
+                elif kind == "disagree" and book_side != pl_side:
+                    side, grade = pl_side, pl_grade
+                elif kind == "pl":
+                    side, grade = (
+                        (book_side, book_grade) if book_side == pl_side else (pl_side, pl_grade)
+                    )
+        if side not in ("HOME", "AWAY") or grade not in ("WIN", "LOSS"):
+            continue
+        rows.append(
+            (a.get("game_id"), side.lower(), grade == "WIN", day, a.get("home"), a.get("away"))
+        )
+    return rows
+
+
+def _nba_roi_text(items: list[dict[str, Any]], kind: str) -> tuple[str, int, int]:
+    rows = _nba_rows_for_roi(items, kind)
+    if not rows:
+        label, n, missed = "", 0, 0
+    else:
+        try:
+            import nba_book_roi
+            label, n, missed = nba_book_roi.label_for_bets(rows)
+        except Exception:
+            label, n, missed = "", 0, 0
+    if kind == "majority":
+        sample = items[0] if items else {}
+        # #region agent log
+        try:
+            import nba_book_roi
+            nba_book_roi._log(
+                "consensus majority",
+                {
+                    "items": len(items),
+                    "rows": len(rows),
+                    "label": label,
+                    "n": n,
+                    "missed": missed,
+                    "side": sample.get("majority_side"),
+                    "grade": sample.get("grade"),
+                    "gid": sample.get("game_id"),
+                    "date": str(sample.get("game_date") or "")[:10],
+                },
+                "B",
+            )
+        except Exception:
+            pass
+        # #endregion
+    return label, n, missed
 
 
 _INVALID_ML_PICK = frozenset({"n/a", "na", "—", "-", "–", ""})
@@ -1851,6 +1922,8 @@ def _consensus_agreements_from_finals(
                     "panel_n": panel_n,
                     "game_date": dk,
                     "game_id": str(g.get("game_id") or ""),
+                    "home": home,
+                    "away": away,
                     "matchup": f"{away} @ {home}",
                     "unanimous_pick": "",
                     "graded_pick": "",
@@ -1897,6 +1970,8 @@ def _consensus_agreements_from_finals(
                 "panel_n": panel_n,
                 "game_date": dk,
                 "game_id": str(g.get("game_id") or ""),
+                "home": home,
+                "away": away,
                 "matchup": f"{away} @ {home}",
                 "unanimous_pick": pick_team if is_unanimous else "",
                 "graded_pick": pick_team,
@@ -2097,6 +2172,8 @@ def _pl_vs_books_rows_from_finals(
             {
                 "game_date": str(g.get("game_date") or "")[:10],
                 "game_id": str(g.get("game_id") or ""),
+                "home": home,
+                "away": away,
                 "book_side": book_side,
                 "pl_side": pl_side,
                 "book_grade": _grade_ml_side(book_side, home, away, hs_i, aa_i),
@@ -2271,14 +2348,45 @@ def build_consensus_records_html(
                 )
             continue
         for key in keys:
+            ln_items = filter_combo(ln, folded=folded, key=key)
+            d7_items = filter_combo(d7, folded=folded, key=key)
+            d30_items = filter_combo(d30, folded=folded, key=key)
+            roi_ln = roi_d7 = ""
+            if sport_l == "nba":
+                roi_ln, n_ln, miss_ln = _nba_roi_text(ln_items, "majority")
+                roi_d7, n_d7, miss_d7 = _nba_roi_text(d7_items, "majority")
+                # #region agent log
+                if folded == panel_n and not key:
+                    try:
+                        import json as _json, time as _time
+                        with open(
+                            "/Users/nimamesghali/Sports Sandbox/messedupolddogspage copy/.cursor/debug-84f621.log",
+                            "a",
+                        ) as _lf:
+                            _lf.write(_json.dumps({
+                                "sessionId": "84f621",
+                                "hypothesisId": "B",
+                                "location": "mlb_consensus_hub.py:consensus",
+                                "message": "nba consensus roi",
+                                "data": {
+                                    "ln": roi_ln, "d7": roi_d7,
+                                    "n_ln": n_ln, "miss_ln": miss_ln,
+                                    "n_d7": n_d7, "miss_d7": miss_d7,
+                                    "ln_key": ln_key,
+                                },
+                                "timestamp": int(_time.time() * 1000),
+                            }) + "\n")
+                    except Exception:
+                        pass
+                # #endregion
             rows_html.append(
                 "<tr>"
                 f'<td class="bucket">'
                 f"{_consensus_combo_label_html(agree_n=folded, dissent=key, panel=panel_n)}"
                 f"</td>"
-                f"<td>{_consensus_record_cell(filter_combo(ln, folded=folded, key=key), bar=smart, empty=empty)}</td>"
-                f"<td>{_consensus_record_cell(filter_combo(d7, folded=folded, key=key), bar=smart, empty=empty)}</td>"
-                f"<td>{_consensus_record_cell(filter_combo(d30, folded=folded, key=key), bar=smart, empty=empty)}</td>"
+                f"<td>{_consensus_record_cell(ln_items, bar=smart, empty=empty, roi=roi_ln)}</td>"
+                f"<td>{_consensus_record_cell(d7_items, bar=smart, empty=empty, roi=roi_d7)}</td>"
+                f"<td>{_consensus_record_cell(d30_items, bar=smart, empty=empty)}</td>"
                 "</tr>"
             )
 
@@ -2383,12 +2491,46 @@ def build_pl_vs_books_records_html(
     slices_d7 = _pl_vs_books_slices(d7)
     slices_d30 = _pl_vs_books_slices(d30)
     rows_html: list[str] = []
+    _roi_kind = {
+        "books": "books",
+        "pl": "pl",
+        "books_pl_disagree": "disagree",
+        "books_pl_agree": "agree",
+    }
     for sig_label, sig_key in signals:
+        roi_ln = roi_d7 = ""
+        if sport_l == "nba":
+            roi_ln, n_ln, miss_ln = _nba_roi_text(ln, _roi_kind[sig_key])
+            roi_d7, n_d7, miss_d7 = _nba_roi_text(d7, _roi_kind[sig_key])
+            # #region agent log
+            if sig_key == "books":
+                try:
+                    import json as _json, time as _time
+                    with open(
+                        "/Users/nimamesghali/Sports Sandbox/messedupolddogspage copy/.cursor/debug-84f621.log",
+                        "a",
+                    ) as _lf:
+                        _lf.write(_json.dumps({
+                            "sessionId": "84f621",
+                            "hypothesisId": "B",
+                            "location": "mlb_consensus_hub.py:pl-market",
+                            "message": "nba pl vs market roi",
+                            "data": {
+                                "ln": roi_ln, "d7": roi_d7,
+                                "n_ln": n_ln, "miss_ln": miss_ln,
+                                "n_d7": n_d7, "miss_d7": miss_d7,
+                                "ln_key": ln_key, "cut7": cut7,
+                            },
+                            "timestamp": int(_time.time() * 1000),
+                        }) + "\n")
+                except Exception:
+                    pass
+            # #endregion
         rows_html.append(
             "<tr>"
             f'<td class="signal">{html.escape(sig_label)}</td>'
-            f"<td>{_consensus_record_cell(_grade_items(slices_ln[sig_key]), bar=smart, empty=empty)}</td>"
-            f"<td>{_consensus_record_cell(_grade_items(slices_d7[sig_key]), bar=smart, empty=empty)}</td>"
+            f"<td>{_consensus_record_cell(_grade_items(slices_ln[sig_key]), bar=smart, empty=empty, roi=roi_ln)}</td>"
+            f"<td>{_consensus_record_cell(_grade_items(slices_d7[sig_key]), bar=smart, empty=empty, roi=roi_d7)}</td>"
             f"<td>{_consensus_record_cell(_grade_items(slices_d30[sig_key]), bar=smart, empty=empty)}</td>"
             "</tr>"
         )

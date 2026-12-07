@@ -1,0 +1,22 @@
+---
+description: Dogs page locked — change only if the owner asks
+alwaysApply: true
+---
+
+# DOGS PAGE LOCKED
+
+The Dogs page is fixed. Do not change it unless the same owner message explicitly asks to change the Dogs page.
+
+A general sports fix, checker fail, chrome tweak, or “fix all pages” is not permission.
+
+Locked files and surfaces:
+
+- `web/src/pages/DogsPage.jsx`
+- `web/src/components/DogsNav.jsx`
+- `templates/dogs.html`
+- `templates/dogs_embed.html`
+- `dogs_tracker/`
+- Dogs routes in `react_shell.py`, `paywall.py`, and `NHL77FINAL.py`
+- Dogs-only CSS (`.is-dog-pick`, `.is-dog-spread`, `.is-dogs-body`, `.dg-embed-frame`)
+
+Do not put lock text on user-facing HTML.

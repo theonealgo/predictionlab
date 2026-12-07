@@ -424,6 +424,9 @@ def _served_results_are_stale(key: str, html: str) -> bool:
     league = (parts[3] or "").strip()
     if not sport or not html:
         return False
+    # A current slate with no book-ROI line was saved before that line existed.
+    if not view and "Last Night" in html and "Book ROI for these games" not in html:
+        return True
     if view:
         if sport == "SOCCER" and not league and _soccer_chart_last_night_blank(html):
             return True

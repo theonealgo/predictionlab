@@ -5889,6 +5889,447 @@
         "instagram": "Kansas City Chiefs wins by 27: Sunday, November 22's NFL roundup\n\nA 27-point victory for Kansas City Chiefs produced the largest winning margin among the 11 confirmed NFL finals from Sunday, November 22.\n\nRead more at predictionlab.io.",
         "requires": "Article review and explicit Meta publishing authorization"
       }
+    },
+    {
+      "slug": "nba-daily-recap-2026-11-30",
+      "title": "Boston Celtics wins by 24: Monday, November 30's NBA roundup",
+      "sport_tag": "NBA",
+      "kind": "sports_news",
+      "status": "published",
+      "date": "2026-12-01",
+      "game_date": "2026-11-30",
+      "created_date": "2026-12-01",
+      "date_published": "2026-12-01T14:58:10.331726+00:00",
+      "date_modified": "2026-12-01T14:58:10.331726+00:00",
+      "canonical_path": "/blog/nba/nba-daily-recap-2026-11-30",
+      "article_url": "/blog/nba/nba-daily-recap-2026-11-30",
+      "excerpt": "A 24-point victory for Boston Celtics produced the largest winning margin among the 7 confirmed NBA finals from Monday, November 30.",
+      "meta_description": "A 24-point victory for Boston Celtics produced the largest winning margin among the 7 confirmed NBA finals from Monday, November 30.",
+      "body": [
+        "A 24-point victory for Boston Celtics produced the largest winning margin among the 7 confirmed NBA finals from Monday, November 30.",
+        "Milwaukee Bucks recorded the highest single-team score in this set of completed games, finishing with 132 points. The results below cover confirmed finals only; games that were still in progress when the scores were checked are not included.",
+        "Boston Celtics defeated Dallas Mavericks 125–101, a difference of 24 points. The game was played at American Airlines Center.",
+        "Detroit Pistons defeated Denver Nuggets 112–99, a difference of 13 points. The game was played at Little Caesars Arena.",
+        "Charlotte Hornets defeated Washington Wizards 115–103, a difference of 12 points. The game was played at Spectrum Center.",
+        "Oklahoma City Thunder defeated Brooklyn Nets 109–101, a difference of 8 points. The game was played at Barclays Center.",
+        "New Orleans Pelicans defeated Sacramento Kings 113–105, a difference of 8 points. The game was played at Golden 1 Center.",
+        "Milwaukee Bucks defeated San Antonio Spurs 132–125, a difference of 7 points. The game was played at Fiserv Forum.",
+        "Houston Rockets defeated Los Angeles Lakers 110–105, a difference of 5 points. The game was played at Toyota Center (Houston).",
+        "The 7 finals produced 1555 points between the teams. Among games not listed at a neutral venue, home teams won 4 and away teams won 3. Individual final box scores are linked below for the complete game details."
+      ],
+      "sections": {
+        "intro": [
+          "A 24-point victory for Boston Celtics produced the largest winning margin among the 7 confirmed NBA finals from Monday, November 30.",
+          "Milwaukee Bucks recorded the highest single-team score in this set of completed games, finishing with 132 points. The results below cover confirmed finals only; games that were still in progress when the scores were checked are not included.",
+          "Boston Celtics defeated Dallas Mavericks 125–101, a difference of 24 points. The game was played at American Airlines Center.",
+          "Detroit Pistons defeated Denver Nuggets 112–99, a difference of 13 points. The game was played at Little Caesars Arena.",
+          "Charlotte Hornets defeated Washington Wizards 115–103, a difference of 12 points. The game was played at Spectrum Center.",
+          "Oklahoma City Thunder defeated Brooklyn Nets 109–101, a difference of 8 points. The game was played at Barclays Center.",
+          "New Orleans Pelicans defeated Sacramento Kings 113–105, a difference of 8 points. The game was played at Golden 1 Center.",
+          "Milwaukee Bucks defeated San Antonio Spurs 132–125, a difference of 7 points. The game was played at Fiserv Forum.",
+          "Houston Rockets defeated Los Angeles Lakers 110–105, a difference of 5 points. The game was played at Toyota Center (Houston).",
+          "The 7 finals produced 1555 points between the teams. Among games not listed at a neutral venue, home teams won 4 and away teams won 3. Individual final box scores are linked below for the complete game details."
+        ],
+        "models": [],
+        "markets": {},
+        "game_info": {}
+      },
+      "image": "/static/pl-logo.svg",
+      "author": "Prediction Lab",
+      "news_items": [
+        {
+          "sport": "NBA",
+          "topic": "Washington Wizards at Charlotte Hornets — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910061"
+        },
+        {
+          "sport": "NBA",
+          "topic": "Denver Nuggets at Detroit Pistons — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910062"
+        },
+        {
+          "sport": "NBA",
+          "topic": "Oklahoma City Thunder at Brooklyn Nets — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910063"
+        },
+        {
+          "sport": "NBA",
+          "topic": "Los Angeles Lakers at Houston Rockets — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910064"
+        },
+        {
+          "sport": "NBA",
+          "topic": "Boston Celtics at Dallas Mavericks — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910065"
+        },
+        {
+          "sport": "NBA",
+          "topic": "San Antonio Spurs at Milwaukee Bucks — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910066"
+        },
+        {
+          "sport": "NBA",
+          "topic": "New Orleans Pelicans at Sacramento Kings — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nba/boxscore/_/gameId/401910067"
+        }
+      ],
+      "provenance": {
+        "facts": [
+          {
+            "event_id": "401910061",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Charlotte Hornets",
+            "away": "Washington Wizards",
+            "home_score": 115,
+            "away_score": 103,
+            "venue": "Spectrum Center",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910061"
+          },
+          {
+            "event_id": "401910062",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Detroit Pistons",
+            "away": "Denver Nuggets",
+            "home_score": 112,
+            "away_score": 99,
+            "venue": "Little Caesars Arena",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910062"
+          },
+          {
+            "event_id": "401910063",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Brooklyn Nets",
+            "away": "Oklahoma City Thunder",
+            "home_score": 101,
+            "away_score": 109,
+            "venue": "Barclays Center",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910063"
+          },
+          {
+            "event_id": "401910064",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Houston Rockets",
+            "away": "Los Angeles Lakers",
+            "home_score": 110,
+            "away_score": 105,
+            "venue": "Toyota Center (Houston)",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910064"
+          },
+          {
+            "event_id": "401910065",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Dallas Mavericks",
+            "away": "Boston Celtics",
+            "home_score": 101,
+            "away_score": 125,
+            "venue": "American Airlines Center",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910065"
+          },
+          {
+            "event_id": "401910066",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Milwaukee Bucks",
+            "away": "San Antonio Spurs",
+            "home_score": 132,
+            "away_score": 125,
+            "venue": "Fiserv Forum",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910066"
+          },
+          {
+            "event_id": "401910067",
+            "sport": "NBA",
+            "date": "2026-11-30",
+            "home": "Sacramento Kings",
+            "away": "New Orleans Pelicans",
+            "home_score": 105,
+            "away_score": 113,
+            "venue": "Golden 1 Center",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nba/boxscore/_/gameId/401910067"
+          }
+        ],
+        "sha256": "25b558caa05d9db9be4268e2a3f41b3ac50c56106287c93cf10e535c05ae2420",
+        "checked_at": "2026-12-01T14:58:10.331726+00:00",
+        "method": "Original prose from structured final-game facts"
+      },
+      "social_drafts": {
+        "status": "draft",
+        "ready_for_delivery": false,
+        "facebook": "Boston Celtics wins by 24: Monday, November 30's NBA roundup\n\nA 24-point victory for Boston Celtics produced the largest winning margin among the 7 confirmed NBA finals from Monday, November 30.\n\nhttps://predictionlab.io/blog/nba/nba-daily-recap-2026-11-30",
+        "instagram": "Boston Celtics wins by 24: Monday, November 30's NBA roundup\n\nA 24-point victory for Boston Celtics produced the largest winning margin among the 7 confirmed NBA finals from Monday, November 30.\n\nRead more at predictionlab.io.",
+        "requires": "Article review and explicit Meta publishing authorization"
+      }
+    },
+    {
+      "slug": "nhl-daily-recap-2026-11-30",
+      "title": "Carolina Hurricanes wins by 5: Monday, November 30's NHL roundup",
+      "sport_tag": "NHL",
+      "kind": "sports_news",
+      "status": "published",
+      "date": "2026-12-01",
+      "game_date": "2026-11-30",
+      "created_date": "2026-12-01",
+      "date_published": "2026-12-01T14:58:10.331726+00:00",
+      "date_modified": "2026-12-01T14:58:10.331726+00:00",
+      "canonical_path": "/blog/nhl/nhl-daily-recap-2026-11-30",
+      "article_url": "/blog/nhl/nhl-daily-recap-2026-11-30",
+      "excerpt": "A 5-goal victory for Carolina Hurricanes produced the largest winning margin among the 6 confirmed NHL finals from Monday, November 30.",
+      "meta_description": "A 5-goal victory for Carolina Hurricanes produced the largest winning margin among the 6 confirmed NHL finals from Monday, November 30.",
+      "body": [
+        "A 5-goal victory for Carolina Hurricanes produced the largest winning margin among the 6 confirmed NHL finals from Monday, November 30.",
+        "Carolina Hurricanes recorded the highest single-team score in this set of completed games, finishing with 5 goals. The results below cover confirmed finals only; games that were still in progress when the scores were checked are not included.",
+        "Carolina Hurricanes defeated New York Rangers 5–0, a difference of 5 goals. The game was played at Madison Square Garden.",
+        "Columbus Blue Jackets defeated Pittsburgh Penguins 5–3, a difference of 2 goals. The game was played at PPG Paints Arena.",
+        "Ottawa Senators defeated Nashville Predators 3–2, a difference of 1 goals. The game was played at Bridgestone Arena.",
+        "Toronto Maple Leafs defeated Philadelphia Flyers 3–2, a difference of 1 goals. The game was played at Scotiabank Arena.",
+        "Chicago Blackhawks defeated Winnipeg Jets 3–2, a difference of 1 goals. The game was played at Canada Life Centre.",
+        "Utah Mammoth defeated Montreal Canadiens 1–0, a difference of 1 goals. The game was played at Delta Center. The final was decided after overtime.",
+        "The 6 finals produced 29 goals between the teams. Among games not listed at a neutral venue, home teams won 2 and away teams won 4. Individual final box scores are linked below for the complete game details."
+      ],
+      "sections": {
+        "intro": [
+          "A 5-goal victory for Carolina Hurricanes produced the largest winning margin among the 6 confirmed NHL finals from Monday, November 30.",
+          "Carolina Hurricanes recorded the highest single-team score in this set of completed games, finishing with 5 goals. The results below cover confirmed finals only; games that were still in progress when the scores were checked are not included.",
+          "Carolina Hurricanes defeated New York Rangers 5–0, a difference of 5 goals. The game was played at Madison Square Garden.",
+          "Columbus Blue Jackets defeated Pittsburgh Penguins 5–3, a difference of 2 goals. The game was played at PPG Paints Arena.",
+          "Ottawa Senators defeated Nashville Predators 3–2, a difference of 1 goals. The game was played at Bridgestone Arena.",
+          "Toronto Maple Leafs defeated Philadelphia Flyers 3–2, a difference of 1 goals. The game was played at Scotiabank Arena.",
+          "Chicago Blackhawks defeated Winnipeg Jets 3–2, a difference of 1 goals. The game was played at Canada Life Centre.",
+          "Utah Mammoth defeated Montreal Canadiens 1–0, a difference of 1 goals. The game was played at Delta Center. The final was decided after overtime.",
+          "The 6 finals produced 29 goals between the teams. Among games not listed at a neutral venue, home teams won 2 and away teams won 4. Individual final box scores are linked below for the complete game details."
+        ],
+        "models": [],
+        "markets": {},
+        "game_info": {}
+      },
+      "image": "/static/pl-logo.svg",
+      "author": "Prediction Lab",
+      "news_items": [
+        {
+          "sport": "NHL",
+          "topic": "Ottawa Senators at Nashville Predators — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nhl/boxscore/_/gameId/401892825"
+        },
+        {
+          "sport": "NHL",
+          "topic": "Carolina Hurricanes at New York Rangers — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nhl/boxscore/_/gameId/401892826"
+        },
+        {
+          "sport": "NHL",
+          "topic": "Columbus Blue Jackets at Pittsburgh Penguins — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nhl/boxscore/_/gameId/401892827"
+        },
+        {
+          "sport": "NHL",
+          "topic": "Philadelphia Flyers at Toronto Maple Leafs — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nhl/boxscore/_/gameId/401892828"
+        },
+        {
+          "sport": "NHL",
+          "topic": "Chicago Blackhawks at Winnipeg Jets — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nhl/boxscore/_/gameId/401892829"
+        },
+        {
+          "sport": "NHL",
+          "topic": "Montreal Canadiens at Utah Mammoth — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nhl/boxscore/_/gameId/401892830"
+        }
+      ],
+      "provenance": {
+        "facts": [
+          {
+            "event_id": "401892825",
+            "sport": "NHL",
+            "date": "2026-11-30",
+            "home": "Nashville Predators",
+            "away": "Ottawa Senators",
+            "home_score": 2,
+            "away_score": 3,
+            "venue": "Bridgestone Arena",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nhl/boxscore/_/gameId/401892825"
+          },
+          {
+            "event_id": "401892826",
+            "sport": "NHL",
+            "date": "2026-11-30",
+            "home": "New York Rangers",
+            "away": "Carolina Hurricanes",
+            "home_score": 0,
+            "away_score": 5,
+            "venue": "Madison Square Garden",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nhl/boxscore/_/gameId/401892826"
+          },
+          {
+            "event_id": "401892827",
+            "sport": "NHL",
+            "date": "2026-11-30",
+            "home": "Pittsburgh Penguins",
+            "away": "Columbus Blue Jackets",
+            "home_score": 3,
+            "away_score": 5,
+            "venue": "PPG Paints Arena",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nhl/boxscore/_/gameId/401892827"
+          },
+          {
+            "event_id": "401892828",
+            "sport": "NHL",
+            "date": "2026-11-30",
+            "home": "Toronto Maple Leafs",
+            "away": "Philadelphia Flyers",
+            "home_score": 3,
+            "away_score": 2,
+            "venue": "Scotiabank Arena",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nhl/boxscore/_/gameId/401892828"
+          },
+          {
+            "event_id": "401892829",
+            "sport": "NHL",
+            "date": "2026-11-30",
+            "home": "Winnipeg Jets",
+            "away": "Chicago Blackhawks",
+            "home_score": 2,
+            "away_score": 3,
+            "venue": "Canada Life Centre",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nhl/boxscore/_/gameId/401892829"
+          },
+          {
+            "event_id": "401892830",
+            "sport": "NHL",
+            "date": "2026-11-30",
+            "home": "Utah Mammoth",
+            "away": "Montreal Canadiens",
+            "home_score": 1,
+            "away_score": 0,
+            "venue": "Delta Center",
+            "neutral": false,
+            "overtime": true,
+            "source_url": "https://www.espn.com/nhl/boxscore/_/gameId/401892830"
+          }
+        ],
+        "sha256": "d995703f8283bd462769e26d32ace3f0fcf934e7e820ceb7459b78b7d6435d20",
+        "checked_at": "2026-12-01T14:58:10.331726+00:00",
+        "method": "Original prose from structured final-game facts"
+      },
+      "social_drafts": {
+        "status": "draft",
+        "ready_for_delivery": false,
+        "facebook": "Carolina Hurricanes wins by 5: Monday, November 30's NHL roundup\n\nA 5-goal victory for Carolina Hurricanes produced the largest winning margin among the 6 confirmed NHL finals from Monday, November 30.\n\nhttps://predictionlab.io/blog/nhl/nhl-daily-recap-2026-11-30",
+        "instagram": "Carolina Hurricanes wins by 5: Monday, November 30's NHL roundup\n\nA 5-goal victory for Carolina Hurricanes produced the largest winning margin among the 6 confirmed NHL finals from Monday, November 30.\n\nRead more at predictionlab.io.",
+        "requires": "Article review and explicit Meta publishing authorization"
+      }
+    },
+    {
+      "slug": "nfl-daily-recap-2026-11-30",
+      "title": "Carolina Panthers wins by 18: Monday, November 30's NFL roundup",
+      "sport_tag": "NFL",
+      "kind": "sports_news",
+      "status": "published",
+      "date": "2026-12-01",
+      "game_date": "2026-11-30",
+      "created_date": "2026-12-01",
+      "date_published": "2026-12-01T14:58:10.331726+00:00",
+      "date_modified": "2026-12-01T14:58:10.331726+00:00",
+      "canonical_path": "/blog/nfl/nfl-daily-recap-2026-11-30",
+      "article_url": "/blog/nfl/nfl-daily-recap-2026-11-30",
+      "excerpt": "A 18-point victory for Carolina Panthers produced the largest winning margin among the 1 confirmed NFL finals from Monday, November 30.",
+      "meta_description": "A 18-point victory for Carolina Panthers produced the largest winning margin among the 1 confirmed NFL finals from Monday, November 30.",
+      "body": [
+        "A 18-point victory for Carolina Panthers produced the largest winning margin among the 1 confirmed NFL finals from Monday, November 30.",
+        "Carolina Panthers recorded the highest single-team score in this set of completed games, finishing with 38 points. The results below cover confirmed finals only; games that were still in progress when the scores were checked are not included.",
+        "Carolina Panthers defeated Tampa Bay Buccaneers 38–20, a difference of 18 points. The game was played at Raymond James Stadium.",
+        "The 1 finals produced 58 points between the teams. Among games not listed at a neutral venue, home teams won 0 and away teams won 1. Individual final box scores are linked below for the complete game details."
+      ],
+      "sections": {
+        "intro": [
+          "A 18-point victory for Carolina Panthers produced the largest winning margin among the 1 confirmed NFL finals from Monday, November 30.",
+          "Carolina Panthers recorded the highest single-team score in this set of completed games, finishing with 38 points. The results below cover confirmed finals only; games that were still in progress when the scores were checked are not included.",
+          "Carolina Panthers defeated Tampa Bay Buccaneers 38–20, a difference of 18 points. The game was played at Raymond James Stadium.",
+          "The 1 finals produced 58 points between the teams. Among games not listed at a neutral venue, home teams won 0 and away teams won 1. Individual final box scores are linked below for the complete game details."
+        ],
+        "models": [],
+        "markets": {},
+        "game_info": {}
+      },
+      "image": "/static/pl-logo.svg",
+      "author": "Prediction Lab",
+      "news_items": [
+        {
+          "sport": "NFL",
+          "topic": "Carolina Panthers at Tampa Bay Buccaneers — final box score",
+          "source": "ESPN",
+          "url": "https://www.espn.com/nfl/boxscore/_/gameId/401873094"
+        }
+      ],
+      "provenance": {
+        "facts": [
+          {
+            "event_id": "401873094",
+            "sport": "NFL",
+            "date": "2026-11-30",
+            "home": "Tampa Bay Buccaneers",
+            "away": "Carolina Panthers",
+            "home_score": 20,
+            "away_score": 38,
+            "venue": "Raymond James Stadium",
+            "neutral": false,
+            "overtime": false,
+            "source_url": "https://www.espn.com/nfl/boxscore/_/gameId/401873094"
+          }
+        ],
+        "sha256": "ddebd8fc5574bf9ace092b2e9fe60c6c0cbe1e4f746ea936fe35b022cbcf30a2",
+        "checked_at": "2026-12-01T14:58:10.331726+00:00",
+        "method": "Original prose from structured final-game facts"
+      },
+      "social_drafts": {
+        "status": "draft",
+        "ready_for_delivery": false,
+        "facebook": "Carolina Panthers wins by 18: Monday, November 30's NFL roundup\n\nA 18-point victory for Carolina Panthers produced the largest winning margin among the 1 confirmed NFL finals from Monday, November 30.\n\nhttps://predictionlab.io/blog/nfl/nfl-daily-recap-2026-11-30",
+        "instagram": "Carolina Panthers wins by 18: Monday, November 30's NFL roundup\n\nA 18-point victory for Carolina Panthers produced the largest winning margin among the 1 confirmed NFL finals from Monday, November 30.\n\nRead more at predictionlab.io.",
+        "requires": "Article review and explicit Meta publishing authorization"
+      }
     }
   ],
   "runs": [
@@ -6222,6 +6663,36 @@
         "nfl-daily-recap-2026-11-22"
       ],
       "finished_at": "2026-11-23T14:30:22.039351+00:00"
+    },
+    {
+      "id": "622fe8b4ea614254ab190e622b7dea8c",
+      "date": "2026-12-01",
+      "game_date": "2026-11-30",
+      "started_at": "2026-12-01T14:58:10.331726+00:00",
+      "status": "complete",
+      "sports": [
+        {
+          "sport": "NBA",
+          "status": "generated",
+          "games": 7
+        },
+        {
+          "sport": "NHL",
+          "status": "generated",
+          "games": 6
+        },
+        {
+          "sport": "NFL",
+          "status": "generated",
+          "games": 1
+        }
+      ],
+      "slugs": [
+        "nba-daily-recap-2026-11-30",
+        "nhl-daily-recap-2026-11-30",
+        "nfl-daily-recap-2026-11-30"
+      ],
+      "finished_at": "2026-12-01T14:58:10.789981+00:00"
     }
   ]
 }

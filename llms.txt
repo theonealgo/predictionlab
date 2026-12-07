@@ -1,60 +1,44 @@
 # PredictionLab
 
-> PredictionLab | Machine Learning Sports Forecasting. Operated by GoodsandMore Inc. (Canada).
+> PredictionLab is a sports analytics and quantitative forecasting site. It publishes machine-learning win probabilities, projected scores, and a public record of how those forecasts graded. Historical ROI is shown only where a stored market price exists. Past results are not a promise of future results.
 
-PredictionLab provides sports analytics, statistical forecasts, and transparent historical results. Model estimates are informational research outputs, not guaranteed outcomes.
+Operated by GoodsandMore Inc. (Canada). Canonical site: https://predictionlab.io
 
-## Access and interpretation
+## Sports
 
-- Primary Straight-Up (SU) forecasts and completed results are public.
-- Prices, lines, score projections, Players, Performance Ladder, Model Performance, and additional research features require an active premium membership.
-- Coverage and available model outputs vary by sport.
-- The homepage displays existing Straight-Up win-loss records and Accuracy %, calculated from those displayed counts.
-- Simulated performance indicators are not actual account returns. ROI, Brier Score, and Log Loss should not be inferred when they are not supplied.
-- Canonical site URL: https://predictionlab.io
-- Contact: support.predictionlab@gmail.com
+MLB, NBA, NHL, NFL, Soccer, NCAAB, NCAAF, NCAAW, WNBA, CFL, Tennis, UFC, and Golf.
 
-## Public forecasts
+## What is public
 
-- [Home](https://predictionlab.io/): Machine learning sports forecasting across NBA, NFL, NHL, MLB and more
-- [NHL](https://predictionlab.io/nhl-predictions): Hockey forecasts
-- [NBA](https://predictionlab.io/nba-predictions): Basketball forecasts
-- [NFL](https://predictionlab.io/nfl-predictions): Football forecasts
-- [MLB](https://predictionlab.io/mlb-predictions): Baseball forecasts
-- [NCAAB](https://predictionlab.io/ncaab-predictions): Men's college basketball forecasts
-- [NCAAW](https://predictionlab.io/ncaaw-predictions): Women's college basketball forecasts
-- [NCAAF](https://predictionlab.io/ncaaf-predictions): College football forecasts
-- [WNBA](https://predictionlab.io/wnba-predictions): Women's basketball forecasts
-- [Soccer](https://predictionlab.io/soccer-predictions): League-specific forecasts
-- [Tennis](https://predictionlab.io/tennis-predictions): Player forecasts
-- [UFC](https://predictionlab.io/ufc-predictions): Competition forecasts
-- [Golf](https://predictionlab.io/golf-predictions): Tournament forecasts
-- [CFL](https://predictionlab.io/cfl-predictions): Canadian football forecasts
+- Moneyline predictions and model win probabilities
+- Graded results for each sport
+- Historic season results: https://predictionlab.io/historic-results
+- All-sports results: https://predictionlab.io/all-sports-results
+- Methodology: https://predictionlab.io/methodology
+- FAQ: https://predictionlab.io/faq
+- Free calculators: https://predictionlab.io/tools
+- Pricing: https://predictionlab.io/plans
 
-## Results and member research
+## Forecast pages
 
-- [All sports results](https://predictionlab.io/all-sports-results): Public graded historical results
-- [Daily report](https://predictionlab.io/daily-report): Public daily results summary
-- [Historic results](https://predictionlab.io/historic-results): Public season archives
-- [Model Performance](https://predictionlab.io/performance): Premium statistical research
-- [Performance Ladder](https://predictionlab.io/ladder): Premium simulated portfolio tracking
-- [Players](https://predictionlab.io/player-props): Premium player research
-- [Data downloads](https://predictionlab.io/results/downloads): Results exports; premium access is required for protected forecast exports
+- https://predictionlab.io/nba-predictions
+- https://predictionlab.io/nhl-predictions
+- https://predictionlab.io/nfl-predictions
+- https://predictionlab.io/ncaab-predictions
+- https://predictionlab.io/ncaaw-predictions
+- https://predictionlab.io/ncaaf-predictions
+- https://predictionlab.io/mlb-predictions
+- https://predictionlab.io/wnba-predictions
+- https://predictionlab.io/soccer-predictions
+- https://predictionlab.io/cfl-predictions
+- https://predictionlab.io/tennis-predictions
+- https://predictionlab.io/ufc-predictions
+- https://predictionlab.io/golf-predictions
 
-## Discovery and policies
+## How ROI is counted
 
-- [Sitemap](https://predictionlab.io/sitemap.xml)
-- [AI discovery](https://predictionlab.io/ai.txt)
-- [Robots](https://predictionlab.io/robots.txt)
-- [Privacy](https://predictionlab.io/privacy)
-- [Terms](https://predictionlab.io/terms)
-- [Refund policy](https://predictionlab.io/refund-policy)
-- [Responsible gaming](https://predictionlab.io/responsible-gaming)
-- [Plans](https://predictionlab.io/plans)
-- [Blog](https://predictionlab.io/blog)
-- [Contact](https://predictionlab.io/contact)
-- [Sign in](https://predictionlab.io/login)
+ROI uses the stored American price of the side the model picked, from 2026-11-23 forward. A win pays the price. A loss is a full unit. Pick'ems and games with no stored price are left out. Last Night and the last 7 days show that window only.
 
-## Platform disclaimer
+## Contact
 
-PredictionLab is a sports analytics and quantitative data research platform. We do not provide sports betting services or take wagers.
+support.predictionlab@gmail.com
