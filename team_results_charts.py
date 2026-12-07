@@ -3107,8 +3107,8 @@ def apply_team_results_template(html: str, sport: str, view: str = "") -> str:
     view_l = (view or "").strip().lower()
     # NCAAB / NCAAW cards pages are already built and saved. Re-running the
     # chart inject on every visit walks a multi-megabyte page and is why
-    # those results take long enough to time out. Still fill H2H Last 10
-    # (each team's last 3 finals) — the early return used to leave all — .
+    # those results take long enough to time out. Do not last-3 H2H here —
+    # that sqlite walk blocked the only worker so / and NHL never loaded.
     if (
         sport_u in ("NCAAB", "NCAAW")
         and view_l not in ("chart", "tabs", "markets", "tabbed")
@@ -3116,14 +3116,6 @@ def apply_team_results_template(html: str, sport: str, view: str = "") -> str:
         and html.count("game-card") >= 3
         and "H2H Last 10" in html
     ):
-        # The saved cards page is already built. Fill last-3 H2H here so a
-        # dash or "First meeting" is not left in place, and skip the chart
-        # walk that made these pages time out.
-        try:
-            from h2h_last3 import apply_h2h_last3
-            html = apply_h2h_last3(html)
-        except Exception:
-            pass
         return html
     html = _inject_toggle(html, sport_u, view_l)
     six_wrong_panel = sport_u in ("NFL", "NCAAF", "CFL") and _six_model_chart_broken(html)
@@ -3888,15 +3880,10 @@ def _apply_h2h_faces(html: str, sport: str, *, results: bool = False) -> str:
     sport_u = _sport_key(sport)
     if not html or "H2H Last 10" not in html:
         return html
-    # College H2H Last 10 = each team's last 3 finals (not meetings). Do not
-    # run meetings fill / "First meeting" — that labeled every card wrong.
+    # College H2H Last 10 is filled only when the college card feed is rebuilt
+    # in the background slot. Do not last-3 or stamp First meeting on the
+    # visitor thread — that walk blocked / and NHL.
     if sport_u in ("NCAAB", "NCAAW"):
-        try:
-            from h2h_last3 import apply_h2h_last3
-
-            html = apply_h2h_last3(html) or html
-        except Exception:
-            pass
         if results:
             return html
         html = _inject_consensus_hist_chips(
@@ -4003,13 +3990,6 @@ def apply_team_picks_h2h(html: str, sport: str) -> str:
             html = _inject_consensus_hist_chips(
                 html, sport=sport_u, models=_NCAAF_CONSENSUS_MODELS
             )
-        # Meetings sync above writes "First meeting"; last-3 is the college rule.
-        try:
-            from h2h_last3 import apply_h2h_last3
-
-            html = apply_h2h_last3(html) or html
-        except Exception:
-            pass
     return html
 
 

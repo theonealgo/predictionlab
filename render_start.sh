@@ -310,7 +310,7 @@ export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 # Two background page rebuilds on 5 GB (each can still be hundreds of MB).
-export PL_BUILD_SLOTS="${PL_BUILD_SLOTS:-2}"
+export PL_BUILD_SLOTS="${PL_BUILD_SLOTS:-1}"
 # Short boot grace — long grace + blocked card SSR left React on "Loading games…".
 export PL_BOOT_GRACE_S="${PL_BOOT_GRACE_S:-45}"
 export PL_SCORE_SYNC_SLOTS="${PL_SCORE_SYNC_SLOTS:-1}"

@@ -1210,105 +1210,10 @@ def _saved_cards(slug, tier):
                 stamp = time.time()
             saved = (stamp, payload)
             _CARDS[(slug, tier)] = saved
-            # Last-3 H2H rewrite is sqlite + a 200-card HTML walk. Doing it here
-            # blocked gunicorn import and /api/web/chrome, so the homepage had
-            # no header (Dogs / Pricing) and no cards after deploy.
-            _schedule_college_h2h_restamp(slug, tier)
             return saved
     except (OSError, ValueError, TypeError):
         return None
     return None
-
-
-_H2H_RESTAMP_LOCK = threading.Lock()
-_H2H_RESTAMP_INFLIGHT: set[tuple[str, str]] = set()
-
-
-def _schedule_college_h2h_restamp(slug, tier):
-    """Rewrite First meeting on a college feed off the visitor / boot path."""
-    sport = _sport_for(slug)
-    if sport not in ('NCAAB', 'NCAAW'):
-        return
-    key = (slug, tier)
-    with _H2H_RESTAMP_LOCK:
-        if key in _H2H_RESTAMP_INFLIGHT:
-            return
-        saved = _CARDS.get(key)
-        blob = ''
-        if saved:
-            blob = ' '.join(
-                (c.get('html') or '') for c in ((saved[1] or {}).get('cards') or [])
-                if isinstance(c, dict)
-            )
-        if 'First meeting' not in blob:
-            return
-        _H2H_RESTAMP_INFLIGHT.add(key)
-
-    def _run():
-        try:
-            held = _CARDS.get(key)
-            if not held:
-                return
-            restamped = _restamp_college_h2h_on_payload(held[1], sport)
-            if restamped is held[1]:
-                return
-            _CARDS[key] = (time.time(), restamped)
-            try:
-                path = _cards_file(slug, tier)
-                blob = gzip.compress(json.dumps(restamped).encode(), compresslevel=5)
-                tmp = path.with_suffix('.tmp')
-                tmp.write_bytes(blob)
-                tmp.replace(path)
-            except OSError:
-                pass
-        except Exception:
-            logging.getLogger(__name__).debug(
-                'college H2H restamp skipped for %s %s', slug, tier, exc_info=True,
-            )
-        finally:
-            with _H2H_RESTAMP_LOCK:
-                _H2H_RESTAMP_INFLIGHT.discard(key)
-
-    try:
-        threading.Thread(
-            target=_run, daemon=True, name=f'h2h-restamp-{slug}-{tier}',
-        ).start()
-    except Exception:
-        with _H2H_RESTAMP_LOCK:
-            _H2H_RESTAMP_INFLIGHT.discard(key)
-
-
-def _restamp_college_h2h_on_payload(payload, sport):
-    """NCAAB/NCAAW H2H Last 10 = each team's last 3 finals, never First meeting."""
-    if sport not in ('NCAAB', 'NCAAW') or not isinstance(payload, dict):
-        return payload
-    cards = payload.get('cards') or []
-    if not cards:
-        return payload
-    htmls = [(c.get('html') or '') if isinstance(c, dict) else '' for c in cards]
-    blob = '<!--PLH2H-->'.join(htmls)
-    if 'H2H Last 10' not in blob:
-        return payload
-    if 'First meeting' not in blob:
-        return payload
-    try:
-        from h2h_last3 import apply_h2h_last3
-        new_blob = apply_h2h_last3(blob) or blob
-    except Exception:
-        return payload
-    if new_blob == blob:
-        return payload
-    parts = new_blob.split('<!--PLH2H-->')
-    if len(parts) != len(cards):
-        return payload
-    out = []
-    changed = False
-    for card, html in zip(cards, parts):
-        if isinstance(card, dict) and html != (card.get('html') or ''):
-            changed = True
-            card = dict(card, html=html)
-        out.append(card)
-    return dict(payload, cards=out) if changed else payload
 
 
 def _consensus_chip_val(html: str) -> str:

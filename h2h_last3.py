@@ -187,7 +187,7 @@ def apply_h2h_last3(page: str) -> str:
     if not page or "H2H Last 10" not in page or "data-game-id" not in page:
         return page
     # A page that already carries the last-3 line does not need another
-    # sqlite pass. Dashes and "First meeting" still get rewritten.
+    # sqlite pass. Same skip as the backup that loaded.
     filled = len(re.findall(
         r'H2H Last 10</span>\s*<span class="sf-val">[^<]*·', page, flags=re.I,
     ))
@@ -196,14 +196,7 @@ def apply_h2h_last3(page: str) -> str:
         page,
         flags=re.I,
     ))
-    first = len(re.findall(
-        r'H2H Last 10</span>\s*<span class="sf-val">\s*First meeting\s*</span>',
-        page,
-        flags=re.I,
-    ))
-    # Always rewrite leftover First meeting. The old skip (filled >= empty)
-    # left college pick cards on First meeting after a partial fill.
-    if filled >= 20 and empty == 0 and first == 0:
+    if filled >= 20 and filled >= empty:
         return page
     starts = [(m.start(), m.group(1)) for m in _GID_RE.finditer(page)]
     if not starts:
@@ -268,26 +261,4 @@ def _apply_h2h_last3_body(page: str, starts) -> str:
         tag = re.sub(r'\bdata-h2h-l3="[^"]*"', f'data-h2h-l3="{esc}"', tag, count=1)
         return tag
 
-    page = re.sub(r'<div\b[^>]*\bdata-h2h="[^"]*"[^>]*>', _attr, page)
-    # College leftover "First meeting" means no last-3 finals in the DB, not
-    # that the two teams have never played. Show a dash.
-    if "NCAAB_" in page or "NCAAW_" in page:
-        page = re.sub(
-            r'(H2H Last 10</span>\s*<span class="sf-val">)\s*First meeting\s*(</span>)',
-            r'\1—\2',
-            page,
-            flags=re.I,
-        )
-        page = re.sub(
-            r'(<div class="line-chip-val">)\s*First meeting\s*(</div>)',
-            r'\1—\2',
-            page,
-            flags=re.I,
-        )
-        page = re.sub(
-            r'\bdata-h2h="First meeting"',
-            'data-h2h="—"',
-            page,
-            flags=re.I,
-        )
-    return page
+    return re.sub(r'<div\b[^>]*\bdata-h2h="[^"]*"[^>]*>', _attr, page)

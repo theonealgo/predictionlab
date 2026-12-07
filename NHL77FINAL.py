@@ -112227,12 +112227,6 @@ def _ncaaw_fix_served_pages(html, view):
             and html.count("game-card") >= 3
         ):
             try:
-                from h2h_last3 import apply_h2h_last3
-
-                html = apply_h2h_last3(html) or html
-            except Exception:
-                pass
-            try:
                 from isolate_checker_fixes import (
                     _REPAIRED_MARK,
                     store_served_results,

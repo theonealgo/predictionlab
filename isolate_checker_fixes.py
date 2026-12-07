@@ -603,12 +603,13 @@ def _saved_missing_book_roi(key: str, html: str) -> bool:
 
 
 def _return_with_college_h2h(key: str, html: str) -> str:
-    """Serve the saved college cards page with last-3 H2H filled in."""
-    try:
-        from h2h_last3 import fill_served_college_h2h
-        return fill_served_college_h2h(key, html)
-    except Exception:
-        return html
+    """Serve the saved page as stored.
+
+    Last-3 H2H on lookup walked every NCAAB/NCAAW card in the only gunicorn
+    worker, so / and NHL never answered. Fill happens only when a college
+    feed is rebuilt in the card-build slot.
+    """
+    return html
 
 
 def lookup_served_results(key: str) -> str:
@@ -692,16 +693,11 @@ def _fill_college_h2h_last3(html: str, sport: str) -> str:
 
 
 def store_served_results(key: str, html: str) -> str:
-    """Save repaired results HTML. Returns html (college H2H may be filled)."""
+    """Save repaired results HTML. Returns html."""
     if not key or not html or not _served_results_usable(html):
         return html or ""
-    sport = (key or "").split("|")[0].upper()
-    before = html
-    html = _fill_college_h2h_last3(html, sport)
-    filled_h2h = html is not before and html != before
     # Re-saving the copy that was just read resets its age, so it never refreshes.
-    # Exception: college pages that still had blank/First-meeting H2H — persist once.
-    if _served_from_disk() and not results_refresh_forced() and not filled_h2h:
+    if _served_from_disk() and not results_refresh_forced():
         return html
     _SERVED[key] = (time.time(), html)
     try:
@@ -4345,8 +4341,6 @@ def repair_picks_html(html: str, sport: str) -> str:
             html = apply_team_picks_h2h(html, sport_u) or html
         except Exception:
             pass
-    # Meetings-based fill turns college last-3 lines into "First meeting"; restore.
-    html = _fill_college_h2h_last3(html, sport_u)
     html = unwrap_pc_name_sides(html)
     html = shorten_pc_side_labels(html)
     html = ensure_two_card_row(html)
@@ -4497,12 +4491,10 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
         and "Last Night" in html
         and html.count("game-card") >= 3
     ):
-        # Speed skip for full template repair — still fill college H2H Last 10.
-        # Stamp the repaired mark so store_served_results will keep the page
-        # (without it, NCAAW never persisted and every hit rebuilt ~50s).
+        # Speed skip for full template repair. Do not walk last-3 H2H here —
+        # that sqlite pass blocked the only worker (homepage + NHL hung).
         if _REPAIRED_MARK not in html:
             html = html + _REPAIRED_MARK
-        html = _fill_college_h2h_last3(html, sport_u)
         try:
             html = store_served_results(_request_results_key(sport_u), html) or html
         except Exception:

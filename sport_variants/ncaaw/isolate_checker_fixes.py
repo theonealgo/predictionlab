@@ -525,12 +525,8 @@ def _served_results_are_stale(key: str, html: str) -> bool:
 
 
 def _return_with_college_h2h(key: str, html: str) -> str:
-    """Serve the saved college cards page with last-3 H2H filled in."""
-    try:
-        from h2h_last3 import fill_served_college_h2h
-        return fill_served_college_h2h(key, html)
-    except Exception:
-        return html
+    """Serve the saved page as stored. Last-3 H2H on lookup wedged the worker."""
+    return html
 
 
 def lookup_served_results(key: str) -> str:
@@ -570,12 +566,6 @@ def lookup_served_results(key: str) -> str:
 def store_served_results(key: str, html: str) -> None:
     if not key or not html or _REPAIRED_MARK not in html or len(html) < 500:
         return
-    if (key or "").split("|")[0].upper() in ("NCAAB", "NCAAW") and "H2H Last 10" in html:
-        try:
-            from h2h_last3 import apply_h2h_last3
-            html = apply_h2h_last3(html)
-        except Exception:
-            pass
     _SERVED[key] = (time.time(), html)
     try:
         _CARDS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -2342,12 +2332,6 @@ def repair_response_html(html: str, sport: str, view: str = "", path: str = "") 
         and "Last Night" in html
         and html.count("game-card") >= 3
     ):
-        try:
-            from h2h_last3 import apply_h2h_last3
-
-            html = apply_h2h_last3(html) or html
-        except Exception:
-            pass
         if _REPAIRED_MARK not in (html or ""):
             html = (html or "") + _REPAIRED_MARK
         try:
