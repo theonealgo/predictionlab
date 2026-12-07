@@ -524,6 +524,15 @@ def _served_results_are_stale(key: str, html: str) -> bool:
     return False
 
 
+def _return_with_college_h2h(key: str, html: str) -> str:
+    """Serve the saved college cards page with last-3 H2H filled in."""
+    try:
+        from h2h_last3 import fill_served_college_h2h
+        return fill_served_college_h2h(key, html)
+    except Exception:
+        return html
+
+
 def lookup_served_results(key: str) -> str:
     """Finished results HTML. Memory first, then the last repaired page on disk."""
     if results_refresh_forced():
@@ -532,8 +541,8 @@ def lookup_served_results(key: str) -> str:
     hit = _SERVED.get(key)
     if hit and now - hit[0] < _SERVED_TTL and _REPAIRED_MARK in hit[1]:
         if _served_results_are_stale(key, hit[1]):
-            return ""
-        return hit[1]
+            _schedule_served_refresh(key)
+        return _return_with_college_h2h(key, hit[1])
     try:
         path = _served_path(key)
         if path.is_file() and now - path.stat().st_mtime < _SERVED_DISK_MAX:
@@ -541,7 +550,14 @@ def lookup_served_results(key: str) -> str:
             age = now - path.stat().st_mtime
             if _REPAIRED_MARK in text and len(text) > 500:
                 if _served_results_are_stale(key, text):
-                    return ""
+                    _schedule_served_refresh(key)
+                original = text
+                text = _return_with_college_h2h(key, text)
+                if text != original:
+                    try:
+                        path.write_text(text, encoding="utf-8")
+                    except Exception:
+                        pass
                 _SERVED[key] = (now, text)
                 if age >= _SERVED_REFRESH_AFTER:
                     _schedule_served_refresh(key)

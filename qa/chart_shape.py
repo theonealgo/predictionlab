@@ -2960,8 +2960,13 @@ def book_roi_window_issues(html: str) -> list[str]:
 
 
 def nhl_consensus_chip_issues(cards_html: list[str]) -> list[str]:
-    """FAIL when NHL consensus chips are 0-0 while a real season record exists."""
-    zeros = real = 0
+    """FAIL when NHL consensus chips are 0-0 while a real season record exists.
+
+    ``5/6 (0-0)`` with no "all but" name is a missed lookup (the card's
+    Market Consensus box was not counted). ``5/6 all but Edge (0-0)`` next
+    to other real records can be a pattern that has not graded yet.
+    """
+    zeros = real = broken = named_zero = 0
     for html in cards_html or []:
         vals = re.findall(
             r"consensus-hist[\s\S]{0,400}?line-chip-val[^>]*>([^<]*)",
@@ -2972,12 +2977,22 @@ def nhl_consensus_chip_issues(cards_html: list[str]) -> list[str]:
             text = (v or "").strip()
             if re.search(r"\(0-0(?:-\d+)?\)\s*$", text):
                 zeros += 1
+                if re.search(r"all but|split", text, flags=re.I):
+                    named_zero += 1
+                else:
+                    broken += 1
             elif re.search(r"\(\d+-\d+", text):
                 real += 1
     if zeros >= 1 and (real >= 1 or zeros >= 3):
         tail = f" while {real} card(s) have a real record" if real else ""
+        why = (
+            f" {broken} of those have no pattern name, so the season lookup missed"
+            f" (Market Consensus was not matched)."
+            if broken
+            else f" {named_zero} name a real pattern with no graded games yet."
+        )
         return [
-            f"NHL Consensus Historical Record is 0-0 on {zeros} card(s){tail}."
+            f"NHL Consensus Historical Record is 0-0 on {zeros} card(s){tail}.{why}"
         ]
     return []
 

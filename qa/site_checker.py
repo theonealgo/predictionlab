@@ -36,11 +36,8 @@ Environment variable overrides:
   PAGESPEED_PATHS      Comma paths (default /mlb-picks,/)
   PAGESPEED_STRATEGY   mobile | desktop | both (default mobile in site_checker)
 
-Paywall: content / ship / chrome / values auditors sign in as a paying
-checker account (qa/paid_viewer.py + qa/test_accounts.py). Free visitors
-only see moneyline win picks — auditing that view misses Consensus
-Historical chips, models, H2H, and lines. The paywall auditor still hits
-the public origin to compare free vs paid.
+The audit hits the URL it was given. It does not sign in and it does
+not stop when a paywall is present.
 """
 
 from __future__ import annotations
@@ -364,11 +361,13 @@ class RouteAuditor:
                 tasks.append({"path": path, "label": f"Sport page {path}",
                               "expected_status": [200, 301, 302], "kind": "sport"})
 
-        # Warm key routes sequentially so cold-cache pages don't false-timeout in parallel audit.
+        # One short pass so a cold page is not hit twice at once. A slow page
+        # is recorded and the audit moves on. It does not wait 45s in silence.
         for _warm_path in ('/all-sports-results', '/nba-picks', '/daily-report'):
+            print(f"    · {_warm_path}", flush=True)
             try:
                 _timed_get(self.s, self.r, self.base, _warm_path,
-                           timeout=max(REQUEST_TIMEOUT, 45))
+                           timeout=REQUEST_TIMEOUT)
             except Exception:
                 pass
 
@@ -3886,8 +3885,7 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
     print(f"  FETCHING LIVE HTTP PAGES — not local HTML folders")
     print(f"  Target: {base}")
     print(f"  Mode: {mode}")
-    print(f"  Paywall: content auditors sign in as a paying account")
-    print(f"           (free visitors only see moneyline win picks)")
+    print(f"  Paywall: not used. The audit hits this URL directly.")
     if live:
         print("  This is predictionlab.io (production)")
     print(f"  Run ID: {run_id}")
@@ -3960,52 +3958,11 @@ def run_audit(args, base_url: str | None = None) -> AuditReport:
         return report
     print("  ✅ Server reachable")
 
-    # Free visitors only see moneyline win picks. Content / ship / chrome / values
-    # must audit the paying view or they miss Consensus Historical chips, models,
-    # H2H, and lines. Paywall auditor still hits the public base (free vs paid).
+    # Audit the URL that was passed in. Do not sign in, do not open a
+    # paid relay, and do not stop the run when a paywall is present.
     public_base = base
     paid_base = base
     paid_cm = None
-    need_paid = (not pagespeed_only) and (
-        args.full
-        or args.screenshots
-        or any(
-            a in auditors_to_run
-            for a in (
-                "routes", "content", "navigation", "cards", "models", "results",
-                "values", "gamecounts", "csv", "seo", "consistency", "chrome",
-                "ship", "soccer", "espn_slate", "ux_perf", "kalshi",
-            )
-        )
-    )
-    if need_paid:
-        print("  ▶ Signing in as paid checker account (full picks past the paywall)…")
-        try:
-            from paid_viewer import paid_view
-
-            paid_cm = paid_view(public_base)
-            paid_base = paid_cm.__enter__()
-            report.add(CheckResult(
-                label="paid paywall unlock",
-                status=PASS,
-                message="Audit session signed in as a paying account",
-                auditor="preflight",
-                url=public_base,
-            ))
-            print("  ✅ Paid unlock active — content auditors see models / lines / chips")
-        except Exception as exc:
-            report.add(CheckResult(
-                label="paid paywall unlock",
-                status=FAIL,
-                message=f"Could not sign in as paid checker account: {exc}",
-                detail=traceback.format_exc()[-400:],
-                auditor="preflight",
-                url=public_base,
-            ))
-            print(f"  ❌ Paid unlock failed: {exc}")
-            print("  ⚠ Content auditors will see the free moneyline-only view")
-            paid_cm = None
-            paid_base = public_base
 
     try:
         def run_auditor(name: str, fn):

@@ -11,11 +11,13 @@ from __future__ import annotations
 import html as _html
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
 _MEMO: dict = {}
 _MEMO_TTL = 600.0
+_CONN = threading.local()
 
 _GID_RE = re.compile(r'data-game-id="([A-Za-z]+_[^"]+)"')
 _SF_RE = re.compile(
@@ -78,12 +80,21 @@ def _last3(conn, sport: str, team: str, before: str) -> list[tuple[float, float]
     return out
 
 
-def _numbers_with(conn, gid: str):
+def _open_db():
+    """One connection for a page fill. A lone lookup opens and closes its own."""
+    held = getattr(_CONN, "conn", None)
+    if held is not None:
+        return held, False
+    return sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2), True
+
+
+def _numbers(gid: str):
     """(home, away, home avg, away avg, game totals) or None when either team has no finals."""
     hit = _MEMO.get(gid)
     if hit and time.time() - hit[0] < _MEMO_TTL:
         return hit[1]
     out = None
+    conn, own = _open_db()
     try:
         row = conn.execute(
             "SELECT sport, home_team_id, away_team_id, date(game_date) FROM games WHERE game_id = ?",
@@ -111,26 +122,14 @@ def _numbers_with(conn, gid: str):
                     [s + o for s, o in hg + ag],
                 )
     except sqlite3.Error:
-        out = None
+        return None
+    finally:
+        if own:
+            conn.close()
     if len(_MEMO) > 20000:
         _MEMO.clear()
     _MEMO[gid] = (time.time(), out)
     return out
-
-
-def _numbers(gid: str):
-    """(home, away, home avg, away avg, game totals) or None when either team has no finals."""
-    hit = _MEMO.get(gid)
-    if hit and time.time() - hit[0] < _MEMO_TTL:
-        return hit[1]
-    try:
-        conn = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2)
-        try:
-            return _numbers_with(conn, gid)
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        return None
 
 
 def _short(full: str, shown: list[str], idx: int) -> str:
@@ -140,9 +139,9 @@ def _short(full: str, shown: list[str], idx: int) -> str:
     return parts[-1] if parts else full
 
 
-def h2h_text(gid: str, card: str, conn=None) -> str | None:
+def h2h_text(gid: str, card: str) -> str | None:
     """The H2H Last 10 line for one card, or None when either team has no finals."""
-    nums = _numbers_with(conn, gid) if conn is not None else _numbers(gid)
+    nums = _numbers(gid)
     if not nums:
         return None
     home, away, h_avg, a_avg, totals = nums
@@ -173,6 +172,16 @@ def h2h_text(gid: str, card: str, conn=None) -> str | None:
     return text
 
 
+def fill_served_college_h2h(key: str, html: str) -> str:
+    """Last-3 H2H on a saved NCAAB / NCAAW cards page. Chart views stay as saved."""
+    parts = (key or "").split("|")
+    sport = (parts[0] if parts else "").upper()
+    view = (parts[1] if len(parts) > 1 else "").strip().lower()
+    if sport not in ("NCAAB", "NCAAW") or view:
+        return html
+    return apply_h2h_last3(html or "")
+
+
 def apply_h2h_last3(page: str) -> str:
     """Rewrite every H2H Last 10 value (card face, chart chip, data-h2h) on a page."""
     if not page or "H2H Last 10" not in page or "data-game-id" not in page:
@@ -199,16 +208,21 @@ def apply_h2h_last3(page: str) -> str:
     starts = [(m.start(), m.group(1)) for m in _GID_RE.finditer(page)]
     if not starts:
         return page
+    shared = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=5)
+    _CONN.conn = shared
+    try:
+        return _apply_h2h_last3_body(page, starts)
+    finally:
+        _CONN.conn = None
+        shared.close()
+
+
+def _apply_h2h_last3_body(page: str, starts) -> str:
     cards: dict[str, str] = {}
     for i, (pos, gid) in enumerate(starts):
         end = starts[i + 1][0] if i + 1 < len(starts) else len(page)
         cards[gid] = cards.get(gid, "") + page[pos:end]
     texts: dict[str, str | None] = {}
-    conn = None
-    try:
-        conn = sqlite3.connect(f"file:{_db_path()}?mode=ro", uri=True, timeout=2)
-    except sqlite3.Error:
-        conn = None
 
     def _for(pos: int) -> str | None:
         gid = None
@@ -219,7 +233,7 @@ def apply_h2h_last3(page: str) -> str:
         if gid is None:
             return None
         if gid not in texts:
-            texts[gid] = h2h_text(gid, cards.get(gid, ""), conn)
+            texts[gid] = h2h_text(gid, cards.get(gid, ""))
         return texts[gid]
 
     def _sub(regex: re.Pattern, s: str) -> str:
@@ -236,51 +250,44 @@ def apply_h2h_last3(page: str) -> str:
         out.append(s[last:])
         return "".join(out)
 
-    try:
-        page = _sub(_SF_RE, page)
-        page = _sub(_CHIP_RE, page)
+    page = _sub(_SF_RE, page)
+    page = _sub(_CHIP_RE, page)
 
-        def _attr(m: re.Match) -> str:
-            tag = m.group(0)
-            g = _GID_RE.search(tag)
-            if not g:
-                return tag
-            if g.group(1) not in texts:
-                texts[g.group(1)] = h2h_text(g.group(1), cards.get(g.group(1), ""), conn)
-            val = texts[g.group(1)]
-            if val is None:
-                return tag
-            esc = _html.escape(val, quote=True)
-            tag = re.sub(r'\bdata-h2h="[^"]*"', f'data-h2h="{esc}"', tag, count=1)
-            tag = re.sub(r'\bdata-h2h-l3="[^"]*"', f'data-h2h-l3="{esc}"', tag, count=1)
+    def _attr(m: re.Match) -> str:
+        tag = m.group(0)
+        g = _GID_RE.search(tag)
+        if not g:
             return tag
+        if g.group(1) not in texts:
+            texts[g.group(1)] = h2h_text(g.group(1), cards.get(g.group(1), ""))
+        val = texts[g.group(1)]
+        if val is None:
+            return tag
+        esc = _html.escape(val, quote=True)
+        tag = re.sub(r'\bdata-h2h="[^"]*"', f'data-h2h="{esc}"', tag, count=1)
+        tag = re.sub(r'\bdata-h2h-l3="[^"]*"', f'data-h2h-l3="{esc}"', tag, count=1)
+        return tag
 
-        page = re.sub(r'<div\b[^>]*\bdata-h2h="[^"]*"[^>]*>', _attr, page)
-        # College leftover "First meeting" means no last-3 finals in the DB, not
-        # that the two teams have never played. Show a dash.
-        if "NCAAB_" in page or "NCAAW_" in page:
-            page = re.sub(
-                r'(H2H Last 10</span>\s*<span class="sf-val">)\s*First meeting\s*(</span>)',
-                r'\1—\2',
-                page,
-                flags=re.I,
-            )
-            page = re.sub(
-                r'(<div class="line-chip-val">)\s*First meeting\s*(</div>)',
-                r'\1—\2',
-                page,
-                flags=re.I,
-            )
-            page = re.sub(
-                r'\bdata-h2h="First meeting"',
-                'data-h2h="—"',
-                page,
-                flags=re.I,
-            )
-        return page
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except sqlite3.Error:
-                pass
+    page = re.sub(r'<div\b[^>]*\bdata-h2h="[^"]*"[^>]*>', _attr, page)
+    # College leftover "First meeting" means no last-3 finals in the DB, not
+    # that the two teams have never played. Show a dash.
+    if "NCAAB_" in page or "NCAAW_" in page:
+        page = re.sub(
+            r'(H2H Last 10</span>\s*<span class="sf-val">)\s*First meeting\s*(</span>)',
+            r'\1—\2',
+            page,
+            flags=re.I,
+        )
+        page = re.sub(
+            r'(<div class="line-chip-val">)\s*First meeting\s*(</div>)',
+            r'\1—\2',
+            page,
+            flags=re.I,
+        )
+        page = re.sub(
+            r'\bdata-h2h="First meeting"',
+            'data-h2h="—"',
+            page,
+            flags=re.I,
+        )
+    return page

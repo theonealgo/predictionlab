@@ -602,6 +602,15 @@ def _saved_missing_book_roi(key: str, html: str) -> bool:
     return "Last Night" in text and "Book ROI for these games" not in text
 
 
+def _return_with_college_h2h(key: str, html: str) -> str:
+    """Serve the saved college cards page with last-3 H2H filled in."""
+    try:
+        from h2h_last3 import fill_served_college_h2h
+        return fill_served_college_h2h(key, html)
+    except Exception:
+        return html
+
+
 def lookup_served_results(key: str) -> str:
     """Finished results HTML. Memory first, then the last repaired page on disk."""
     if results_refresh_forced():
@@ -610,9 +619,9 @@ def lookup_served_results(key: str) -> str:
     hit = _SERVED.get(key)
     if hit and now - hit[0] < _SERVED_TTL and _served_results_usable(hit[1]):
         if _saved_missing_book_roi(key, hit[1]):
-            return ""
+            _schedule_served_refresh(key)
         _mark_served_from_disk()
-        return _serve_results_html(key, hit[1])
+        return _serve_results_html(key, _return_with_college_h2h(key, hit[1]))
     if hit and not _served_results_usable(hit[1]):
         _SERVED.pop(key, None)
     try:
@@ -622,7 +631,14 @@ def lookup_served_results(key: str) -> str:
             age = now - path.stat().st_mtime
             if _served_results_usable(text):
                 if _saved_missing_book_roi(key, text):
-                    return ""
+                    _schedule_served_refresh(key)
+                original = text
+                text = _return_with_college_h2h(key, text)
+                if text != original:
+                    try:
+                        path.write_text(text, encoding="utf-8")
+                    except Exception:
+                        pass
                 _SERVED[key] = (now, text)
                 _mark_served_from_disk()
                 if age >= _SERVED_REFRESH_AFTER:
